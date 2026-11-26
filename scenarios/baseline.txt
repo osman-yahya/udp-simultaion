@@ -1,0 +1,13 @@
+# Baseline configuration (assignment section 3.1)
+# link, per direction (fwd = sender->receiver, rev = receiver->sender)
+rate_bps            = 1000000     # 1 Mbit/s each direction
+delay_ms            = 20          # propagation delay each direction
+jitter_ms           = 0
+queue_cap           = 128         # packets per direction
+loss_data           = 0.0
+loss_ack            = 0.0
+corrupt             = 0.0
+duplicate           = 0.0
+reorder             = 0.0
+reorder_hold_max_ms = 100
+seed                = 1
