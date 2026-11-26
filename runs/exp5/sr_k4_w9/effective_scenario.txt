@@ -1,0 +1,15 @@
+rate_fwd_bps = 1000000
+rate_rev_bps = 1000000
+delay_fwd_ms = 20
+delay_rev_ms = 20
+jitter_fwd_ms = 0
+jitter_rev_ms = 0
+queue_cap = 128
+loss_data = 0
+loss_ack = 0
+corrupt = 0
+duplicate = 0
+reorder = 0
+reorder_hold_max_ms = 100
+seed = 1
+rule drop ack idx=100-108

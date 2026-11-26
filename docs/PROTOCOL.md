@@ -244,6 +244,10 @@ reproduce the same impairments even when retransmission timing shifts slightly.
   `rto_max` when no valid samples arrive); see `--backoff-reset`.
 * With a large SR window (e.g. W = 32 at the baseline) the first window's RTT ramps up through
   queueing faster than SRTT follows it, so a few spurious timeouts happen early in the transfer.
+* The receiver's `--idle-timeout-ms` (default 60 s) equals the sender's `--rto-max` (default 60 s).
+  When a sender has backed off to `rto_max`, the gap between its retransmissions reaches 60 s and the
+  receiver can give up first (seen in Experiment 5, GBN k = 4, W = 1: 16 consecutive lost ACKs).
+  Choose `idle-timeout > rto_max` (e.g. 150 s) when such long outages are expected.
 * Exceeding the window limits of section 3.1 is allowed on purpose and can corrupt the file.
 * The C code is written against POSIX (`pselect`, `clock_gettime`, `getopt_long`) and targets
   Linux; it also builds on macOS for development.

@@ -5,6 +5,7 @@
 #                           [--scenario scenarios/baseline.txt] [--seed N] [--set key=value]...
 #                           [--file data/testfile.bin] [--rto-init MS] [--rto-min MS] [--rto-max MS]
 #                           [--max-retries N] [--backoff-reset 0|1] [--timeout SEC]
+#                           [--linger-ms MS] [--idle-timeout-ms MS]     (receiver)
 # env: BACKOFF_RESET (default 0) is passed to the sender as --backoff-reset.
 #      SPIN_US (optional) is passed to the emulator as --spin-us (raise it if OUT late_us is high).
 #      PORT_BASE (default 6000): emulator ports PORT_BASE / PORT_BASE+1, receiver PORT_BASE+1000
@@ -17,7 +18,7 @@ BIN="$ROOT/bin"
 
 DIR=""; ARQ=sr; W=16; K=7; PAYLOAD=1024; SCEN="$ROOT/scenarios/baseline.txt"; SEED=""
 FILE="$ROOT/data/testfile.bin"; RTO_INIT=1000; RTO_MIN=200; RTO_MAX=60000; MAX_RETRIES=50
-TIMEOUT=900; SETS=(); BACKOFF_RESET="${BACKOFF_RESET:-0}"
+TIMEOUT=900; LINGER=3000; IDLE=60000; SETS=(); BACKOFF_RESET="${BACKOFF_RESET:-0}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR="$2"; shift 2;;
@@ -35,7 +36,9 @@ while [ $# -gt 0 ]; do
     --max-retries) MAX_RETRIES="$2"; shift 2;;
     --backoff-reset) BACKOFF_RESET="$2"; shift 2;;
     --timeout) TIMEOUT="$2"; shift 2;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0;;
+    --linger-ms) LINGER="$2"; shift 2;;
+    --idle-timeout-ms) IDLE="$2"; shift 2;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0;;
     *) echo "run_one.sh: unknown option $1" >&2; exit 1;;
   esac
 done
@@ -56,7 +59,8 @@ EMU_ARGS=(--scenario "$SCEN" --sender-port "$EPORT" --receiver-port "$EPORT_R"
 [ -n "${SPIN_US:-}" ] && EMU_ARGS+=(--spin-us "$SPIN_US")
 for s in ${SETS[@]+"${SETS[@]}"}; do EMU_ARGS+=(--set "$s"); done
 RCV_ARGS=(--port "$RPORT" --out "$DIR/received.bin" --arq "$ARQ" --window "$W" --k "$K"
-          --payload "$PAYLOAD" --log "$DIR/receiver.log" --run-id "$RUN_ID")
+          --payload "$PAYLOAD" --linger-ms "$LINGER" --idle-timeout-ms "$IDLE"
+          --log "$DIR/receiver.log" --run-id "$RUN_ID")
 SND_ARGS=(--file "$FILE" --emu "127.0.0.1:$EPORT" --arq "$ARQ" --window "$W" --k "$K"
           --payload "$PAYLOAD" --rto-init "$RTO_INIT" --rto-min "$RTO_MIN" --rto-max "$RTO_MAX"
           --max-retries "$MAX_RETRIES" --backoff-reset "$BACKOFF_RESET" --log "$DIR/sender.log" --run-id "$RUN_ID")
@@ -73,11 +77,11 @@ SND_ARGS=(--file "$FILE" --emu "127.0.0.1:$EPORT" --arq "$ARQ" --window "$W" --k
   echo "sender ${SND_ARGS[*]}"
 } > "$DIR/params.txt"
 
-EPID=""; RPID=""; SPID=""; WD=""
+EPID=""; RPID=""; SPID=""
 cleanup() {
-  for p in $SPID $RPID $EPID $WD; do kill -TERM "$p" 2>/dev/null; done
+  for p in $SPID $RPID $EPID; do kill -TERM "$p" 2>/dev/null; done
   sleep 0.1
-  for p in $SPID $RPID $EPID $WD; do kill -KILL "$p" 2>/dev/null; done
+  for p in $SPID $RPID $EPID; do kill -KILL "$p" 2>/dev/null; done
 }
 trap cleanup EXIT INT TERM
 
@@ -86,9 +90,12 @@ trap cleanup EXIT INT TERM
 sleep 0.2
 
 "$BIN/sender" "${SND_ARGS[@]}" 2> "$DIR/sender.stderr" & SPID=$!
-( sleep "$TIMEOUT"; kill -TERM "$SPID" 2>/dev/null ) & WD=$!
+START=$SECONDS
+while kill -0 "$SPID" 2>/dev/null; do          # watchdog without helper processes
+  if [ $((SECONDS - START)) -ge "$TIMEOUT" ]; then kill -TERM "$SPID" 2>/dev/null; break; fi
+  sleep 0.1
+done
 wait "$SPID"; SRC=$?; SPID=""
-kill "$WD" 2>/dev/null; wait "$WD" 2>/dev/null; WD=""
 
 # The sender is done (or failed): end the receiver's linger and stop the emulator.
 sleep 0.1

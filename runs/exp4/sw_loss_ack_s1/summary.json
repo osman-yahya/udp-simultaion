@@ -1,0 +1,86 @@
+{
+  "run_dir": "/Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp4/sw_loss_ack_s1",
+  "arq": "sw",
+  "window": 1,
+  "k": 7,
+  "payload": 1024,
+  "file_bytes": 262144,
+  "total_pkts": 256,
+  "scenario": {
+    "rate_fwd_bps": "1000000",
+    "rate_rev_bps": "1000000",
+    "delay_fwd_ms": "20",
+    "delay_rev_ms": "20",
+    "jitter_fwd_ms": "0",
+    "jitter_rev_ms": "0",
+    "queue_cap": "128",
+    "loss_data": "0",
+    "loss_ack": "0.05",
+    "corrupt": "0",
+    "duplicate": "0",
+    "reorder": "0",
+    "reorder_hold_max_ms": "100",
+    "seed": "1"
+  },
+  "rules": [],
+  "sender_done": true,
+  "sender_fail_reason": null,
+  "completion_s": 15.321695,
+  "goodput_bps": 136874.67346138923,
+  "data_sends": 256,
+  "data_retx": 8,
+  "bytes_send": 264704,
+  "bytes_retx": 8272,
+  "retx_overhead": 0.030303030303030304,
+  "timeouts": 8,
+  "start_retx": 0,
+  "ack_recv": 256,
+  "ack_ignored": 0,
+  "ack_corrupt_detected": 0,
+  "rtt_samples": 248,
+  "rtt_min_ms": 48.556,
+  "rtt_mean_ms": 52.56121774193549,
+  "rtt_max_ms": 56.307,
+  "rto_final_ms": 200.0,
+  "utilization": 0.13821134019441061,
+  "link_busy_fraction_all": 0.14254297582610803,
+  "emu_drops": {
+    "rev_ACK_loss": 8
+  },
+  "emu_corrupt": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_dup": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_hold": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_delay_rule": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_in": {
+    "fwd": 265,
+    "rev": 265
+  },
+  "emu_late_us_mean": 1971.704980842912,
+  "emu_late_us_max": 5063,
+  "retx_prev_copy_intact": 8,
+  "retx_already_received": 8,
+  "rcv_recv_new": 256,
+  "rcv_recv_dup": 8,
+  "rcv_discard": 0,
+  "rcv_corrupt": 0,
+  "rcv_malformed": 0,
+  "rcv_ack_send": 264,
+  "rcv_corrupt_detected": 0,
+  "receiver_done": true,
+  "config_mismatch": false,
+  "sha256_original": "b2c14135bd8cb46c01c1a3be12b074b064537e728f202eaa1e465139b1538bab",
+  "sha256_received": "b2c14135bd8cb46c01c1a3be12b074b064537e728f202eaa1e465139b1538bab",
+  "integrity": true
+}

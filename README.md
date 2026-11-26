@@ -162,6 +162,10 @@ PORT_BASE=7100 experiments/exp1.sh  # different ports (to run experiments side b
 | `exp4.sh` | `corrupt`, `reorder`, `duplicate`, `loss_ack` = 0.05; SW, GBN, SR |
 | `exp5.sh` | SR k=3 (W 1…5), GBN k=3 (W 1…8), SR k=4 (W 1…9), GBN k=4 (W 1…16) under `scenarios/exp5/*.txt`; each failing case twice |
 
+`scripts/run_one.sh --help` lists its options: everything above plus `--linger-ms` /
+`--idle-timeout-ms` for the receiver, `--timeout SEC` (watchdog), and the environment variables
+`PORT_BASE`, `BACKOFF_RESET`, `SPIN_US`.
+
 Every run directory records its exact parameters (`params.txt`), the effective scenario and seed
 (`effective_scenario.txt`), and all three logs, so any run can be repeated by hand.
 

@@ -1,0 +1,88 @@
+{
+  "run_dir": "/Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp5/gbn_k4_w16",
+  "arq": "gbn",
+  "window": 16,
+  "k": 4,
+  "payload": 1024,
+  "file_bytes": 262144,
+  "total_pkts": 256,
+  "scenario": {
+    "rate_fwd_bps": "1000000",
+    "rate_rev_bps": "1000000",
+    "delay_fwd_ms": "20",
+    "delay_rev_ms": "20",
+    "jitter_fwd_ms": "0",
+    "jitter_rev_ms": "0",
+    "queue_cap": "128",
+    "loss_data": "0",
+    "loss_ack": "0",
+    "corrupt": "0",
+    "duplicate": "0",
+    "reorder": "0",
+    "reorder_hold_max_ms": "100",
+    "seed": "1"
+  },
+  "rules": [
+    "rule drop ack idx=100-115"
+  ],
+  "sender_done": true,
+  "sender_fail_reason": null,
+  "completion_s": 2.284108,
+  "goodput_bps": 918149.2293709405,
+  "data_sends": 256,
+  "data_retx": 16,
+  "bytes_send": 264704,
+  "bytes_retx": 16544,
+  "retx_overhead": 0.058823529411764705,
+  "timeouts": 1,
+  "start_retx": 0,
+  "ack_recv": 241,
+  "ack_ignored": 0,
+  "ack_corrupt_detected": 0,
+  "rtt_samples": 225,
+  "rtt_min_ms": 8.254,
+  "rtt_mean_ms": 130.2283422222222,
+  "rtt_max_ms": 172.102,
+  "rto_final_ms": 240.931,
+  "utilization": 0.9271155304390161,
+  "link_busy_fraction_all": 0.9851443101639679,
+  "emu_drops": {
+    "rev_ACK_rule": 16
+  },
+  "emu_corrupt": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_dup": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_hold": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_delay_rule": {
+    "fwd": 0,
+    "rev": 0
+  },
+  "emu_in": {
+    "fwd": 273,
+    "rev": 273
+  },
+  "emu_late_us_mean": 13.871455576559546,
+  "emu_late_us_max": 4778,
+  "retx_prev_copy_intact": 16,
+  "retx_already_received": 16,
+  "rcv_recv_new": 256,
+  "rcv_recv_dup": 15,
+  "rcv_discard": 1,
+  "rcv_corrupt": 0,
+  "rcv_malformed": 0,
+  "rcv_ack_send": 272,
+  "rcv_corrupt_detected": 0,
+  "receiver_done": true,
+  "config_mismatch": false,
+  "sha256_original": "b2c14135bd8cb46c01c1a3be12b074b064537e728f202eaa1e465139b1538bab",
+  "sha256_received": "e857c00e70b9908361aa31dd41c703ddf9c6b0f1334de659b17acd2c62c36b34",
+  "integrity": false
+}
