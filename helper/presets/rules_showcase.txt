@@ -1,0 +1,9 @@
+# One example of every rule action
+rate_bps = 1000000
+delay_ms = 20
+rule drop      start idx=0               # handshake must retry
+rule drop      data  idx=10              # lost DATA
+rule corrupt   data  idx=20              # bit error -> CRC catches it
+rule duplicate data  idx=30              # receiver sees a duplicate
+rule delay     ack   seq=40 occ=1 ms=300 # very late ACK (arrives after the timeout)
+rule drop      ack   idx=60-63           # burst of lost ACKs

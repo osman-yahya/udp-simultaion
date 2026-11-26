@@ -1,0 +1,4 @@
+# Use with  try.sh gbn 8 k=3  (fails)  vs  try.sh gbn 7 k=3  (works)
+rate_bps = 1000000
+delay_ms = 20
+rule drop ack idx=100-107

@@ -1,0 +1,18 @@
+digraph receiver_gbn {
+  rankdir=LR; node [shape=box, style=rounded, fontname="Helvetica"]; edge [fontname="Helvetica", fontsize=10];
+  init [shape=point];
+  IDLE [label="WAIT_START"];
+  RX [label="WAIT_DATA(expected)"];
+  LINGER [label="LINGER"];
+  END [shape=doublecircle, label="exit 0"];
+  FAIL [shape=doublecircle, label="FAIL exit 2"];
+  init -> IDLE;
+  IDLE -> RX [label="START ok / START_ACK"];
+  RX -> RX [label="s == expected mod 2^k /\ndeliver, expected++, ACK(expected-1)"];
+  RX -> RX [label="any other DATA / discard,\nACK(expected-1) if expected > 0"];
+  RX -> RX [label="corrupt / drop, no ACK"];
+  RX -> LINGER [label="expected == total / write file"];
+  RX -> FAIL [label="idle timeout"];
+  LINGER -> LINGER [label="DATA / ACK(total-1)"];
+  LINGER -> END [label="linger_ms silent"];
+}

@@ -1,0 +1,6 @@
+# Fast forward link, slow and lossy reverse link
+rate_fwd_bps = 2000000
+rate_rev_bps = 64000
+delay_fwd_ms = 10
+delay_rev_ms = 40
+loss_ack = 0.10

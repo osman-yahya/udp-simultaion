@@ -1,0 +1,5 @@
+# 10 % DATA loss and 5 % ACK loss
+rate_bps = 1000000
+delay_ms = 20
+loss_data = 0.10
+loss_ack = 0.05

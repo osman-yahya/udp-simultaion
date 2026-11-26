@@ -1,0 +1,16 @@
+digraph sender_gbn {
+  rankdir=LR; node [shape=box, style=rounded, fontname="Helvetica"]; edge [fontname="Helvetica", fontsize=10];
+  init [shape=point];
+  HS [label="HANDSHAKE"];
+  RUN [label="RUNNING\nwindow [base, nextseq)\none timer for base"];
+  DONE [shape=doublecircle, label="DONE"];
+  FAIL [shape=doublecircle, label="FAIL"];
+  init -> HS;
+  HS -> RUN [label="START_ACK"];
+  RUN -> RUN [label="nextseq < base+W /\nsend DATA(nextseq), nextseq++\n(start timer if stopped)"];
+  RUN -> RUN [label="ACK a, off=fwd(a,base) < nextseq-base /\nbase += off+1, sample if never retx,\nrestart or stop timer"];
+  RUN -> RUN [label="ACK outside window / ignore"];
+  RUN -> RUN [label="timeout / RTO*=2,\nresend all [base, nextseq)"];
+  RUN -> DONE [label="base == total"];
+  RUN -> FAIL [label="> max_retries\nconsecutive timeouts"];
+}

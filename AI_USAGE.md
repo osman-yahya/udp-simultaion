@@ -1,0 +1,23 @@
+# AI usage
+
+Tool: **Claude Code** (Anthropic), used from the terminal/IDE.
+
+The design decisions (packet format, START/START_ACK handshake, absolute-vs-wire sequence-number
+mapping rules, RFC 6298 parameters, emulator stage order, log format, metric definitions) were
+fixed by the team in a written specification before implementation. Claude Code was then used to:
+
+* write the C implementation of the sender, receiver and emulator and the shared code
+  (CRC-32, packet codec, sequence-number helpers, RTO estimator, logging, PRNG) from that
+  specification;
+* write the unit tests (`tests/unit_tests.c`) and end-to-end tests (`tests/integration.sh`);
+* write the run/experiment scripts (`scripts/`, `experiments/`) and the analysis scripts
+  (`analysis/metrics.py`, `analysis/aggregate.py`);
+* debug timing: it found that macOS coalesces `pselect()` timeouts by ~4 ms, which inflated the
+  measured RTT, and added the emulator's `--spin-us` option;
+* identify the RTO backoff behaviour of GBN under heavy loss (pure RFC 6298 + Karn) and add the
+  optional `--backoff-reset` flag (off by default) so the team could decide;
+* draft the README, `docs/PROTOCOL.md`, `docs/LOGFORMAT.md`, the state-machine sources in
+  `docs/fsm/`, the `helper/` playground and the animated `docs/explainer.html`.
+
+Every result in the report was produced by running the code and scripts in this repository;
+the team reviewed the code, the derivations and the measurements and is responsible for them.

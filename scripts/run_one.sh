@@ -6,6 +6,7 @@
 #                           [--file data/testfile.bin] [--rto-init MS] [--rto-min MS] [--rto-max MS]
 #                           [--max-retries N] [--backoff-reset 0|1] [--timeout SEC]
 # env: BACKOFF_RESET (default 0) is passed to the sender as --backoff-reset.
+#      SPIN_US (optional) is passed to the emulator as --spin-us (raise it if OUT late_us is high).
 #      PORT_BASE (default 6000): emulator ports PORT_BASE / PORT_BASE+1, receiver PORT_BASE+1000
 #      so several runs can execute in parallel with different PORT_BASE values.
 # Produces RUN_DIR/{sender,receiver,emulator}.log effective_scenario.txt params.txt received.bin
@@ -34,7 +35,7 @@ while [ $# -gt 0 ]; do
     --max-retries) MAX_RETRIES="$2"; shift 2;;
     --backoff-reset) BACKOFF_RESET="$2"; shift 2;;
     --timeout) TIMEOUT="$2"; shift 2;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0;;
     *) echo "run_one.sh: unknown option $1" >&2; exit 1;;
   esac
 done
@@ -52,6 +53,7 @@ EMU_ARGS=(--scenario "$SCEN" --sender-port "$EPORT" --receiver-port "$EPORT_R"
           --receiver "127.0.0.1:$RPORT" --log "$DIR/emulator.log" --run-dir "$DIR"
           --idle-exit-ms 120000 --run-id "$RUN_ID")
 [ -n "$SEED" ] && EMU_ARGS+=(--seed "$SEED")
+[ -n "${SPIN_US:-}" ] && EMU_ARGS+=(--spin-us "$SPIN_US")
 for s in ${SETS[@]+"${SETS[@]}"}; do EMU_ARGS+=(--set "$s"); done
 RCV_ARGS=(--port "$RPORT" --out "$DIR/received.bin" --arq "$ARQ" --window "$W" --k "$K"
           --payload "$PAYLOAD" --log "$DIR/receiver.log" --run-id "$RUN_ID")

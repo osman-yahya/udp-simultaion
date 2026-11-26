@@ -1,0 +1,4 @@
+# Tiny emulator queue: large windows overflow it (tail drops, reason=qfull)
+rate_bps = 1000000
+delay_ms = 20
+queue_cap = 8

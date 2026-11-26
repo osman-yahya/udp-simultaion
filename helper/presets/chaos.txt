@@ -1,0 +1,9 @@
+# Everything at once (both directions): loss, corruption, duplication, reordering, jitter
+rate_bps = 1000000
+delay_ms = 20
+jitter_ms = 5
+loss_data = 0.05
+loss_ack = 0.05
+corrupt = 0.05
+duplicate = 0.05
+reorder = 0.05

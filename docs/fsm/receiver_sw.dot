@@ -1,0 +1,21 @@
+digraph receiver_sw {
+  rankdir=LR; node [shape=box, style=rounded, fontname="Helvetica"]; edge [fontname="Helvetica", fontsize=10];
+  init [shape=point];
+  IDLE [label="WAIT_START"];
+  RX [label="WAIT_DATA(rcv_base)"];
+  LINGER [label="LINGER\nre-ACK, answer START"];
+  END [shape=doublecircle, label="exit 0"];
+  FAIL [shape=doublecircle, label="FAIL exit 2"];
+  MISM [shape=doublecircle, label="CONFIG_MISMATCH\nexit 1"];
+  init -> IDLE;
+  IDLE -> RX [label="START ok / START_ACK"];
+  IDLE -> MISM [label="START, params differ"];
+  RX -> RX [label="DATA(rcv_base mod 2^k) /\nstore, deliver, ACK, rcv_base++"];
+  RX -> RX [label="DATA(rcv_base-1) / re-ACK (duplicate)"];
+  RX -> RX [label="corrupt / drop, no ACK"];
+  RX -> RX [label="START / START_ACK"];
+  RX -> LINGER [label="rcv_base == total /\nwrite file"];
+  RX -> FAIL [label="idle timeout"];
+  LINGER -> LINGER [label="any packet / re-ACK"];
+  LINGER -> END [label="linger_ms silent"];
+}

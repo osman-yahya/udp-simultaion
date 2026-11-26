@@ -1,0 +1,4 @@
+# Ideal network: baseline link, no impairments
+rate_bps = 1000000
+delay_ms = 20
+queue_cap = 128

@@ -1,0 +1,19 @@
+digraph sender_sw {
+  rankdir=LR; node [shape=box, style=rounded, fontname="Helvetica"]; edge [fontname="Helvetica", fontsize=10];
+  init [shape=point];
+  HS [label="HANDSHAKE\nSTART sent, timer"];
+  READY [label="READY\nsend DATA(base)"];
+  WAIT [label="WAIT_ACK(base)\ntimer = send + RTO"];
+  DONE [shape=doublecircle, label="DONE\nexit 0"];
+  FAIL [shape=doublecircle, label="FAIL\nexit 2"];
+  init -> HS [label="send START"];
+  HS -> HS [label="timeout / RTO*=2,\nresend START"];
+  HS -> READY [label="START_ACK /\nRTO = rto_init"];
+  HS -> FAIL [label="> max_retries"];
+  READY -> WAIT [label="send DATA(base)"];
+  WAIT -> WAIT [label="corrupt / old ACK\n/ ignore"];
+  WAIT -> WAIT [label="timeout / RTO*=2,\nretransmit (RETX)"];
+  WAIT -> READY [label="ACK(base mod 2^k) /\nKarn sample, base++"];
+  WAIT -> DONE [label="ACK of last packet"];
+  WAIT -> FAIL [label="> max_retries"];
+}

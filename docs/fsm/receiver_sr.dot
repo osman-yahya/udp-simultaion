@@ -1,0 +1,19 @@
+digraph receiver_sr {
+  rankdir=LR; node [shape=box, style=rounded, fontname="Helvetica"]; edge [fontname="Helvetica", fontsize=10];
+  init [shape=point];
+  IDLE [label="WAIT_START"];
+  RX [label="RECEIVING\nwindow [rcv_base, rcv_base+W)"];
+  LINGER [label="LINGER"];
+  END [shape=doublecircle, label="exit 0"];
+  FAIL [shape=doublecircle, label="FAIL exit 2"];
+  init -> IDLE;
+  IDLE -> RX [label="START ok / START_ACK"];
+  RX -> RX [label="off=fwd(s,rcv_base) < W (checked first) /\nbuffer if new, ACK s,\ndeliver contiguous, slide rcv_base"];
+  RX -> RX [label="1 <= fwd(rcv_base,s) <= W /\nold: re-ACK s, drop data"];
+  RX -> RX [label="otherwise / ignore"];
+  RX -> RX [label="corrupt / drop, no ACK"];
+  RX -> LINGER [label="rcv_base == total / write file"];
+  RX -> FAIL [label="idle timeout"];
+  LINGER -> LINGER [label="old DATA / re-ACK"];
+  LINGER -> END [label="linger_ms silent"];
+}

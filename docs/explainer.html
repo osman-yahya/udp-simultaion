@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliable Data Transfer over UDP — BLG 337E Project 1</title>
+<style>
+:root{
+  --bg:#0b0f17; --bg2:#111827; --card:#151d2b; --line:#243044; --text:#e6edf3; --mute:#8b98a9;
+  --data:#58a6ff; --ack:#3fb950; --lost:#f85149; --retx:#e3b341; --buf:#bc8cff; --emu:#ff7b72; --acc:#79c0ff;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+a{color:var(--acc)}
+code,.mono{font-family:var(--mono);font-size:.9em}
+nav{position:sticky;top:0;z-index:20;background:rgba(11,15,23,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .in{max-width:1180px;margin:auto;display:flex;gap:18px;padding:10px 24px;overflow-x:auto;white-space:nowrap}
+nav a{color:var(--mute);text-decoration:none;font-size:14px}
+nav a:hover,nav a.on{color:var(--text)}
+section{max-width:1180px;margin:auto;padding:72px 24px 24px}
+h1{font-size:clamp(34px,5vw,58px);line-height:1.05;margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:30px;margin:0 0 6px;letter-spacing:-.01em}
+h2 .n{color:var(--mute);font-weight:400;margin-right:10px}
+.lead{color:var(--mute);max-width:820px;margin:0 0 26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:860px){.grid2,.grid3{grid-template-columns:1fr}}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mute)}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .8s ease,transform .8s ease}
+.reveal.vis{opacity:1;transform:none}
+button,select{font:inherit;font-size:14px;background:#1c2638;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#071018;border-color:var(--acc)}
+input[type=range]{accent-color:var(--acc);vertical-align:middle}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 12px;font-size:14px;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+canvas{display:block;width:100%}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:500}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+.ok{color:var(--ack)} .bad{color:var(--lost)}
+footer{color:var(--mute);text-align:center;padding:50px 20px 70px;font-size:14px}
+
+/* hero */
+.hero{min-height:88vh;display:flex;flex-direction:column;justify-content:center;padding-top:40px}
+.hero .tag{color:var(--acc);font-family:var(--mono);font-size:14px;margin-bottom:12px}
+#heroSvg{width:100%;height:auto;margin-top:30px}
+.node rect{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+.node text{fill:var(--text);font-size:15px;font-weight:600;text-anchor:middle}
+.node .sub{fill:var(--mute);font-size:11px;font-weight:400;font-family:var(--mono)}
+.wire{stroke:var(--line);stroke-width:2;stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-12}}
+.stat{display:flex;gap:28px;flex-wrap:wrap;margin-top:28px}
+.stat div{min-width:150px}
+.stat b{display:block;font-size:30px;font-family:var(--mono);color:var(--text)}
+.stat span{color:var(--mute);font-size:13px}
+
+/* packet header */
+.hdr{display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line);font-family:var(--mono);font-size:13px}
+.hdr div{padding:14px 6px;text-align:center;border-right:1px solid var(--line);position:relative;cursor:default;transition:background .25s}
+.hdr div:last-child{border-right:0}
+.hdr div small{display:block;color:var(--mute);font-size:11px}
+.hdr div:hover{background:#1f2b40}
+#fieldInfo{min-height:52px;color:var(--mute);margin-top:12px;font-size:14px}
+.bytes{display:grid;grid-template-columns:repeat(13,1fr);gap:4px;font-family:var(--mono);font-size:12px}
+.bytes span{background:#1a2333;border:1px solid var(--line);border-radius:5px;text-align:center;padding:5px 0;cursor:pointer;transition:all .25s}
+.bytes span.h{border-color:#2d4a6b}
+.bytes span.c{border-color:#5b4a1d}
+.bytes span.flip{background:var(--lost);color:#fff;transform:scale(1.12)}
+.crcbox{display:flex;gap:14px;align-items:center;margin-top:14px;font-family:var(--mono);font-size:14px;flex-wrap:wrap}
+.crcbox .v{padding:6px 10px;border-radius:7px;background:#1a2333;border:1px solid var(--line)}
+.verdict{font-weight:700;padding:6px 12px;border-radius:7px;transition:all .3s}
+.verdict.good{background:rgba(63,185,80,.15);color:var(--ack)}
+.verdict.badv{background:rgba(248,81,73,.15);color:var(--lost);animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+/* wheel */
+#wheel text{font-family:var(--mono);font-size:13px;text-anchor:middle;dominant-baseline:middle}
+.explain{font-size:14px;color:var(--mute)}
+.explain b{color:var(--text)}
+
+/* charts */
+.chart text{fill:var(--mute);font-size:11px;font-family:var(--mono)}
+.chart .ax{stroke:var(--line)}
+.bar{transition:height 1s cubic-bezier(.2,.8,.2,1),y 1s cubic-bezier(.2,.8,.2,1)}
+.draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);transition:stroke-dashoffset 2.2s ease}
+.vis .draw{stroke-dashoffset:0}
+.dot{opacity:0;transition:opacity .4s}
+.vis .dot{opacity:.85}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.formula{font-family:var(--mono);background:#0f1622;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.75;color:#cdd9e5;overflow-x:auto}
+.formula .c{color:var(--mute)}
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <a href="#top">Overview</a><a href="#arch">Architecture</a><a href="#packet">Packet</a><a href="#arq">ARQ simulator</a>
+  <a href="#emu">Emulator</a><a href="#rto">RTO</a><a href="#seq">Sequence limits</a><a href="#results">Results</a><a href="#run">Run it</a>
+</div></nav>
+
+<!-- ============================================================ HERO -->
+<section class="hero" id="top">
+  <div class="tag">BLG 337E · Principles of Computer Communications · Project 1</div>
+  <h1>Reliable data transfer<br>on top of an unreliable UDP</h1>
+  <p class="lead">Three C programs talk only through UDP datagrams. A <b>sender</b> splits a 256 KiB file into packets,
+  an <b>impairment emulator</b> loses, corrupts, duplicates, reorders and delays them, and a <b>receiver</b> rebuilds the
+  file bit for bit. Reliability comes from sequence numbers, CRC-32, ACKs, sliding windows
+  (Stop-and-Wait, Go-Back-N, Selective Repeat) and an adaptive RFC 6298 retransmission timer.</p>
+  <svg id="heroSvg" viewBox="0 0 1000 230"></svg>
+  <div class="stat" id="heroStats"></div>
+</section>
+
+<!-- ============================================================ ARCH -->
+<section id="arch" class="reveal">
+  <h2><span class="n">01</span>Architecture</h2>
+  <p class="lead">The sender only knows the emulator; the receiver only knows the emulator's second socket. Data flows one way,
+  ACKs flow back along the same path. All three run on 127.0.0.1 and log every event with microsecond <code>CLOCK_MONOTONIC</code>
+  timestamps; the Python scripts compute every metric from those logs.</p>
+  <div class="grid3">
+    <div class="card"><span class="pill">sender.c</span><h3>Sender</h3>
+      <p class="explain">Single-threaded <code>pselect()</code> loop: send while the window allows → process ACKs → retransmit expired packets.
+      Absolute sequence numbers inside, <code>abs mod 2^k</code> on the wire. RFC 6298 RTO with Karn's rule.</p></div>
+    <div class="card"><span class="pill">emulator.c</span><h3>Impairment emulator</h3>
+      <p class="explain">Full-duplex link: per-direction rate, FIFO queue, delay, jitter. Loss, corruption, duplication,
+      reordering and per-packet rules — all decided by a seeded splitmix64 so <b>(scenario, seed) ⇒ identical run</b>.</p></div>
+    <div class="card"><span class="pill">receiver.c</span><h3>Receiver</h3>
+      <p class="explain">Validates size, length, CRC-32, type and number; drops corrupted packets silently; handles duplicates,
+      delayed old packets and (SR) out-of-order packets; lingers after completion to repair a lost final ACK.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ PACKET -->
+<section id="packet" class="reveal">
+  <h2><span class="n">02</span>The packet: 10 bytes of header, CRC over everything</h2>
+  <p class="lead">Fixed-size binary fields in network byte order, serialized byte by byte (never a raw C struct).
+  Hover a field. Then click any byte below — or flip a random bit — and watch the receiver's CRC check catch it.</p>
+  <div class="card">
+    <div class="hdr" id="hdr"></div>
+    <div id="fieldInfo">Hover a field to see what it carries.</div>
+    <div style="height:14px"></div>
+    <div class="bytes" id="bytes"></div>
+    <div class="crcbox">
+      <span>stored CRC</span><span class="v" id="crcStored"></span>
+      <span>recomputed</span><span class="v" id="crcCalc"></span>
+      <span class="verdict good" id="verdict">VALID → ACK</span>
+      <button id="flipBtn">⚡ flip a random bit</button><button id="fixBtn">restore</button>
+    </div>
+    <p class="explain" style="margin-top:14px">CRC-32 / IEEE 802.3, reflected polynomial <code>0xEDB88320</code>, implemented from scratch
+    (this page runs the same algorithm). <code>CRC("123456789") = 0xCBF43926</code>. Every single-bit error in a 1034-byte packet is
+    detected — the unit tests flip all 8 272 bits one by one.</p>
+  </div>
+</section>
+
+<!-- ============================================================ ARQ SIM -->
+<section id="arq" class="reveal">
+  <h2><span class="n">03</span>Three ARQ protocols, live</h2>
+  <p class="lead">A simplified, slowed-down model of the real sender and receiver (fixed RTO here; the real one adapts).
+  <b>Click a packet or an ACK in flight to destroy it</b> and see how each protocol recovers.
+  Top row: the sender's packets and window. Bottom row: what the receiver has.</p>
+  <div class="card">
+    <div class="ctrl">
+      <span><button data-p="sw">Stop-and-Wait</button> <button data-p="gbn" class="on">Go-Back-N</button> <button data-p="sr">Selective Repeat</button></span>
+      <label>W <input type="range" id="simW" min="1" max="8" value="4"> <b id="simWv">4</b></label>
+      <label>random loss <input type="range" id="simLoss" min="0" max="40" value="0"> <b id="simLossv">0%</b></label>
+      <label>speed <input type="range" id="simSpeed" min="25" max="300" value="100"></label>
+      <button id="simPause">pause</button><button id="simReset">restart</button>
+    </div>
+    <canvas id="sim" height="470"></canvas>
+    <div class="legend">
+      <span><i style="background:#2a3446"></i>not sent</span><span><i style="background:var(--data)"></i>sent, waiting</span>
+      <span><i style="background:var(--ack)"></i>acknowledged / delivered</span><span><i style="background:var(--buf)"></i>buffered out of order (SR)</span>
+      <span><i style="background:var(--retx)"></i>retransmission</span><span><i style="background:var(--lost)"></i>lost / discarded</span>
+    </div>
+    <div class="grid3" style="margin-top:16px" id="simStats"></div>
+  </div>
+  <div class="grid3" style="margin-top:18px">
+    <div class="card"><h3>Stop-and-Wait</h3><p class="explain">One packet in flight. Utilization
+      U = (L/R) / RTT = 8.272 / 48.35 ≈ <b>17 %</b>. In this code SW <i>is</i> Selective Repeat with W = 1.</p></div>
+    <div class="card"><h3>Go-Back-N</h3><p class="explain">Cumulative ACKs, one timer. The receiver only accepts the next in-order packet,
+      so one loss costs a whole window of retransmissions: retransmitted bytes grow with W.</p></div>
+    <div class="card"><h3>Selective Repeat</h3><p class="explain">Individual ACKs, one timer per packet, out-of-order packets are buffered.
+      A loss costs exactly one retransmission.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ EMULATOR -->
+<section id="emu" class="reveal">
+  <h2><span class="n">04</span>Inside the impairment emulator</h2>
+  <p class="lead">Every datagram walks the same pipeline. Rules (e.g. <code>rule drop data idx=12</code>) pre-empt the random stages.
+  Delivery times are <i>computed</i> (queue → serialization L/R → delay + jitter) and kept in a min-heap, so OS timer lateness never accumulates.</p>
+  <div class="card">
+    <canvas id="emuCv" height="300"></canvas>
+    <div class="legend"><span><i style="background:var(--data)"></i>DATA</span><span><i style="background:var(--lost)"></i>dropped</span>
+      <span><i style="background:var(--retx)"></i>corrupted (1 bit)</span><span><i style="background:var(--buf)"></i>duplicate copy</span><span><i style="background:#ff9f43"></i>held for reordering</span></div>
+  </div>
+  <div class="grid2" style="margin-top:18px">
+    <div class="formula"><span class="c">// link model, per direction</span><br>
+      tx_start   = max(arrival, last_tx_end)<br>
+      tx_end     = tx_start + L·8 / R        <span class="c">// 1034 B @ 1 Mbit/s = 8.272 ms</span><br>
+      deliver_at = tx_end + delay + U(−j, +j)<br>
+      deliver_at = max(deliver_at, last_deliver)  <span class="c">// jitter never reorders</span><br>
+      deliver_at += rule_extra_delay         <span class="c">// "delayed old packets"</span></div>
+    <div class="formula"><span class="c">// determinism: per-datagram generator</span><br>
+      g = splitmix64(seed ⊕ (dir ≪ 56) ⊕ i)<br>
+      draw in fixed order: loss, corrupt, bit, dup, reorder, jitter<br>
+      <span class="c">// decision for datagram i never depends on how many random</span><br>
+      <span class="c">// numbers earlier datagrams used → same seed, same impairments</span></div>
+  </div>
+</section>
+
+<!-- ============================================================ RTO -->
+<section id="rto" class="reveal">
+  <h2><span class="n">05</span>An adaptive timer (RFC 6298 + Karn)</h2>
+  <p class="lead">No fixed timeout. Each fresh ACK yields an RTT sample R; retransmitted packets are never sampled (Karn).
+  Real traces from the experiment logs — dots are RTT samples, the line is the RTO the sender used.</p>
+  <div class="grid2">
+    <div class="card">
+      <div class="tabs" id="rtoTabs"></div>
+      <svg id="rtoChart" class="chart" viewBox="0 0 560 300"></svg>
+      <div class="legend"><span><i style="background:var(--data)"></i>RTT sample</span><span><i style="background:var(--ack)"></i>SRTT</span>
+        <span><i style="background:var(--retx)"></i>RTO</span><span><i style="background:var(--lost)"></i>timeout</span></div>
+      <p class="explain" id="rtoNote"></p>
+    </div>
+    <div>
+      <div class="formula">first sample:  SRTT = R,  RTTVAR = R/2<br>
+        RTTVAR = ¾·RTTVAR + ¼·|SRTT − R|<br>
+        SRTT   = ⅞·SRTT + ⅛·R<br>
+        RTO    = clamp(SRTT + max(G, 4·RTTVAR), 200 ms, 60 s)<br>
+        <span class="c">on timeout: RTO = min(2·RTO, 60 s)  (SR: only for the base)</span></div>
+      <p class="explain" style="margin-top:14px"><b>rto_min = 200 ms</b> instead of RFC 6298's 1 s: the baseline RTT is ≈ 48 ms and a 1 s floor would
+      hide the estimator. <b>No sample from the handshake</b>: with large windows the first RTTs grow through self-induced queueing
+      (≈ W × 8.27 ms), so the first window starts from rto_init = 1 s.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SEQ -->
+<section id="seq" class="reveal">
+  <h2><span class="n">06</span>How big may the window be?</h2>
+  <p class="lead">Sequence numbers wrap modulo 2<sup>k</sup>. Worst case: the receiver got the whole window, all ACKs were lost, and the sender
+  retransmits the old window. If an old number falls inside what the receiver now accepts, an old copy is taken as new data —
+  the file is silently corrupted. Experiment 5 does exactly this and catches it with SHA-256.</p>
+  <div class="grid2">
+    <div class="card">
+      <div class="ctrl">
+        <span><button data-w="gbn">Go-Back-N</button> <button data-w="sr" class="on">Selective Repeat</button></span>
+        <label>k <input type="range" id="wk" min="3" max="4" value="3"> <b id="wkv">3</b></label>
+        <label>W <input type="range" id="wW" min="1" max="8" value="5"> <b id="wWv">5</b></label>
+      </div>
+      <svg id="wheel" viewBox="0 0 420 420"></svg>
+      <div class="legend"><span><i style="background:var(--retx)"></i>old window being retransmitted</span>
+        <span><i style="background:var(--data)"></i>numbers the receiver accepts now</span><span><i style="background:var(--lost)"></i>collision</span></div>
+    </div>
+    <div>
+      <div class="card" id="wheelText" style="margin-bottom:16px"></div>
+      <div class="formula">GBN: receiver accepts only (b+W) mod 2^k<br>
+        &nbsp;&nbsp;&nbsp;&nbsp;old numbers b … b+W−1 must avoid it  ⇒  <b>W ≤ 2^k − 1</b><br><br>
+        SR:  old window [b, b+W) and new window [b+W, b+2W)<br>
+        &nbsp;&nbsp;&nbsp;&nbsp;2W consecutive numbers must be distinct mod 2^k  ⇒  <b>W ≤ 2^(k−1)</b></div>
+      <table style="margin-top:16px" id="exp5Table"></table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ RESULTS -->
+<section id="results" class="reveal">
+  <h2><span class="n">07</span>Measured vs. theory</h2>
+  <p class="lead">Baseline: 1 Mbit/s each way, 20 ms propagation, 1024-byte payload, 256 packets.
+  L/R = 8.272 ms, RTT₀ = 8.272 + 20 + 0.08 + 20 ≈ 48.35 ms.</p>
+  <div class="grid2">
+    <div class="card"><h3 style="margin-top:0">Experiment 1 — window size (ideal network)</h3>
+      <svg id="ch1" class="chart" viewBox="0 0 560 300"></svg>
+      <div class="legend"><span><i style="background:var(--data)"></i>GBN</span><span><i style="background:var(--buf)"></i>SR</span>
+        <span><i style="background:var(--retx)"></i>SW</span><span><i style="background:#fff;height:2px"></i>theory T = max(256·RTT/W, 255·L/R + RTT)</span></div></div>
+    <div class="card"><h3 style="margin-top:0">Experiment 2 — data loss</h3>
+      <svg id="ch2" class="chart" viewBox="0 0 560 300"></svg>
+      <div class="legend"><span><i style="background:var(--retx)"></i>SW</span><span><i style="background:var(--data)"></i>GBN W=16</span><span><i style="background:var(--buf)"></i>SR W=16</span>
+        <span style="margin-left:auto">goodput, kbit/s</span></div></div>
+    <div class="card"><h3 style="margin-top:0">Experiment 3 — propagation delay (utilization)</h3>
+      <svg id="ch3" class="chart" viewBox="0 0 560 300"></svg>
+      <div class="legend"><span><i style="background:var(--retx)"></i>SW</span><span><i style="background:var(--data)"></i>SR W=16</span><span><i style="background:var(--buf)"></i>SR W=64</span></div></div>
+    <div class="card"><h3 style="margin-top:0">Experiment 4 — every file intact?</h3>
+      <table id="exp4Table"></table></div>
+  </div>
+</section>
+
+<!-- ============================================================ RUN -->
+<section id="run" class="reveal">
+  <h2><span class="n">08</span>Run it yourself</h2>
+  <div class="grid2">
+    <div class="formula">make &amp;&amp; make test<br><br>
+      <span class="c"># one run → runs/demo/sr/{logs, summary.json, rtt.csv}</span><br>
+      scripts/run_one.sh --dir runs/demo/sr --arq sr --window 16<br><br>
+      <span class="c"># playground</span><br>
+      helper/try.sh gbn 8 loss=0.1 timeline<br>
+      helper/compare.sh 16 preset=chaos<br>
+      helper/try.sh sr 5 k=3 preset=seqlimit_sr_k3 <span class="c"># aliasing!</span><br><br>
+      <span class="c"># every experiment</span><br>
+      scripts/run_all.sh</div>
+    <div class="formula"><span class="c"># one log line, identical format in all three programs</span><br>
+      t_us,prog,event,dir,type,seq,abs,plen,bytes,info<br>
+      4086…547,E,SCHED,fwd,DATA,19,,1024,1034,pid=20;tx_start=…;<br>
+      &nbsp;&nbsp;tx_end=…;deliver_at=…;retx=0;qlen=1;copy=0;jitter_us=0<br><br>
+      <span class="c"># metrics (analysis/metrics.py)</span><br>
+      completion  = t(ACK making base==total) − t(first SEND)<br>
+      goodput     = file_bytes·8 / completion<br>
+      overhead    = Σ RETX bytes / Σ (SEND+RETX) bytes<br>
+      utilization = Σ new-DATA link time / completion</div>
+  </div>
+</section>
+
+<footer>BLG 337E Project 1 · sender / receiver / emulator in C11 + POSIX · analysis in Python · this page is self-contained</footer>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const C = {data:css('--data'),ack:css('--ack'),lost:css('--lost'),retx:css('--retx'),buf:css('--buf'),mute:css('--mute'),line:css('--line'),text:css('--text'),card:css('--card')};
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+
+/* ---------------------------------------------------------------- reveal + nav */
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('vis'); }), {threshold:.12});
+$$('.reveal').forEach(s => io.observe(s));
+const navIo = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) $$('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), {rootMargin:'-45% 0px -50% 0px'});
+$$('section[id]').forEach(s => navIo.observe(s));
+
+/* ---------------------------------------------------------------- hero */
+(function hero(){
+  const svg = $('#heroSvg');
+  const nodes = [[90,'Sender','→ :6000'],[500,'Emulator',':6000 | :6001'],[910,'Receiver',':7000']];
+  el('line',{x1:160,y1:115,x2:420,y2:115,class:'wire'},svg); el('line',{x1:580,y1:115,x2:840,y2:115,class:'wire'},svg);
+  nodes.forEach(([x,t,s])=>{const g=el('g',{class:'node'},svg);el('rect',{x:x-75,y:75,width:150,height:80,rx:14},g);
+    const a=el('text',{x,y:110},g);a.textContent=t;const b=el('text',{x,y:132,class:'sub'},g);b.textContent=s;});
+  const lab=el('text',{x:500,y:215,fill:C.mute,'font-size':12,'text-anchor':'middle','font-family':'monospace'},svg);
+  const layer = el('g',{},svg);
+  const pk = [];
+  let seq = 0, last = 0;
+  function spawn(t){
+    const lost = Math.random() < .12, corrupt = !lost && Math.random() < .08;
+    pk.push({t0:t, seq:seq++, lost, corrupt, kind:'data'});
+  }
+  function frame(ts){
+    const t = ts/1000;
+    if (t - last > .55){ spawn(t); last = t; }
+    layer.innerHTML = '';
+    for (let i = pk.length-1; i >= 0; i--){
+      const p = pk[i], a = (t - p.t0) / 3.2;
+      if (a > 1.05){ pk.splice(i,1); if (p.kind==='data' && !p.lost && !p.corrupt) pk.push({t0:t,seq:p.seq,kind:'ack'}); continue; }
+      let x, y = p.kind==='data' ? 98 : 135;
+      if (p.kind==='data'){ x = 160 + a*680; if (x>420 && x<580) y = 98 + Math.sin((x-420)/160*Math.PI)*-10; }
+      else x = 840 - a*680;
+      let col = p.kind==='data' ? C.data : C.ack, op = 1;
+      if (p.lost && x > 500){ op = Math.max(0, 1-(x-500)/60); y += (x-500)*.6; col = C.lost; }
+      if (p.corrupt && x > 500){ col = C.retx; if (x > 830){ op = 0; } }
+      if (op <= 0) continue;
+      const g = el('g',{opacity:op},layer);
+      el('rect',{x:x-14,y:y-9,width:28,height:18,rx:4,fill:col},g);
+      const tx = el('text',{x,y:y+4,'font-size':10,'text-anchor':'middle',fill:'#071018','font-family':'monospace','font-weight':700},g);
+      tx.textContent = p.kind==='data' ? p.seq % 128 : 'A'+(p.seq%128);
+    }
+    lab.textContent = 'DATA →   ·   ← ACK   ·   red: lost in the emulator   ·   amber: corrupted, dropped by the receiver\'s CRC check';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  const st = DATA && DATA.headline ? DATA.headline : null;
+  const items = [['3','ARQ protocols'],['8','impairment types'],[st?st.runs:'—','logged runs'],[st?st.intact:'—','files intact (exp 1–4)']];
+  $('#heroStats').innerHTML = items.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+})();
+
+/* ---------------------------------------------------------------- packet + CRC */
+const CRC_T = (()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(const x of b)c=CRC_T[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+(function packet(){
+  const fields = [
+    ['type',1,'1 = DATA, 2 = ACK, 3 = START, 4 = START_ACK.'],
+    ['flags',1,'bit 0 = RETX. Set on retransmitted DATA, used only by the emulator log to separate new data from retransmissions (link utilization).'],
+    ['num',2,'Sequence number (DATA) or acknowledgment number (ACK). Fixed 16-bit field; only the low k bits are used, k = 3…8 at run time. A value ≥ 2^k is malformed.'],
+    ['len',2,'Payload length. Must equal datagram size − 10, else the packet is malformed.'],
+    ['crc32',4,'CRC-32 over the header (with this field zeroed) followed by the payload. UDP\'s checksum is not trusted.'],
+    ['payload',13,'Up to --payload bytes (1024 in the baseline). START carries file size, arq, k, W and max payload (14 bytes).'],
+  ];
+  const hdr = $('#hdr');
+  hdr.innerHTML = fields.map(([n,b],i)=>`<div style="flex:${b}" data-i="${i}">${n}<small>${i<5?b+' B':'len B'}</small></div>`).join('');
+  $$('#hdr div').forEach(d=>d.addEventListener('mouseenter',()=>{const f=fields[d.dataset.i];$('#fieldInfo').innerHTML=`<b style="color:var(--text)">${f[0]}</b> — ${f[2]}`}));
+  const payload = new TextEncoder().encode('Hello, UDP!!!');
+  const pkt = new Uint8Array(10 + payload.length);
+  pkt[0]=1; pkt[1]=0; pkt[2]=0; pkt[3]=42; pkt[4]=0; pkt[5]=payload.length; pkt.set(payload,10);
+  const c = crc32(pkt); pkt[6]=c>>>24; pkt[7]=(c>>>16)&255; pkt[8]=(c>>>8)&255; pkt[9]=c&255;
+  const orig = pkt.slice();
+  let cur = pkt.slice();
+  const hex = v => v.toString(16).padStart(2,'0');
+  function render(fl){
+    $('#bytes').innerHTML = [...cur].map((v,i)=>`<span class="${i<6?'h':i<10?'c':''} ${fl===i?'flip':''}" data-i="${i}" title="byte ${i}">${hex(v)}</span>`).join('') ;
+    $$('#bytes span').forEach(s=>s.onclick=()=>{const i=+s.dataset.i;cur[i]^=1<<Math.floor(Math.random()*8);render(i);});
+    const stored = ((cur[6]<<24)|(cur[7]<<16)|(cur[8]<<8)|cur[9])>>>0;
+    const z = cur.slice(); z[6]=z[7]=z[8]=z[9]=0; const calc = crc32(z);
+    $('#crcStored').textContent = '0x'+stored.toString(16).padStart(8,'0');
+    $('#crcCalc').textContent = '0x'+calc.toString(16).padStart(8,'0');
+    const v = $('#verdict'); const ok = stored===calc;
+    v.className = 'verdict ' + (ok?'good':'badv'); v.textContent = ok ? 'VALID → ACK' : 'CRC MISMATCH → dropped, no ACK';
+  }
+  // the packet's CRC was computed with the crc field = 0 → fix original
+  { const z=orig.slice(); z[6]=z[7]=z[8]=z[9]=0; const cc=crc32(z); orig[6]=cc>>>24;orig[7]=(cc>>>16)&255;orig[8]=(cc>>>8)&255;orig[9]=cc&255; cur=orig.slice(); }
+  $('#flipBtn').onclick = ()=>{const i=Math.floor(Math.random()*cur.length);cur[i]^=1<<Math.floor(Math.random()*8);render(i)};
+  $('#fixBtn').onclick = ()=>{cur=orig.slice();render(-1)};
+  render(-1);
+})();
+
+/* ---------------------------------------------------------------- ARQ simulator */
+(function arqSim(){
+  const cv = $('#sim'), ctx = cv.getContext('2d');
+  const N = 18, D = 2.4, T = 0.42, RTO = 2*D + 1.6;
+  let S, proto='gbn', W=4, lossP=0, speed=1, paused=false;
+  function fit(){ const r=devicePixelRatio||1, w=cv.clientWidth; cv.width=w*r; cv.height=470*r; ctx.setTransform(r,0,0,r,0,0); }
+  addEventListener('resize', fit);
+  function reset(){
+    S = {t:0, base:0, next:0, acked:Array(N).fill(false), sentOnce:Array(N).fill(false), retxd:Array(N).fill(false),
+         timers:{}, gtimer:null, queue:[], linkFree:0, rbase:0, rcv:Array(N).fill(0), flying:[], flashes:[],
+         st:{data:0, retx:0, acks:0, lost:0, done:null}};
+  }
+  const colX = i => { const w = cv.clientWidth, m = 40, cw = (w - 2*m) / N; return m + cw*i + cw/2; };
+  const cellW = () => (cv.clientWidth - 80) / N - 6;
+  const Ytop = 70, Ybot = 400;
+  const Wv = () => proto==='sw' ? 1 : W;
+  function launch(seq, retx){
+    S.flying.push({kind:'data', seq, t0:S.t, retx, lost: Math.random() < lossP});
+    S.linkFree = S.t + T; S.sentOnce[seq] = true;
+    if (retx){ S.retxd[seq]=true; S.st.retx++; } else S.st.data++;
+    if (proto==='gbn'){ if (S.gtimer===null) S.gtimer = S.t + RTO; } else S.timers[seq] = S.t + RTO;
+  }
+  function sendAck(a, from){ S.flying.push({kind:'ack', seq:a, x:from, t0:S.t, lost: Math.random() < lossP}); S.st.acks++; }
+  function onData(f){
+    const s = f.seq, w = Wv();
+    if (proto==='gbn'){
+      if (s === S.rbase){ S.rcv[s]=2; S.rbase++; sendAck(s, s); }
+      else { S.flashes.push({seq:s, t:S.t, txt:'discard'}); if (S.rbase>0) sendAck(S.rbase-1, s); }
+    } else {
+      if (s >= S.rbase && s < S.rbase + w){ if (!S.rcv[s]) S.rcv[s]=1; sendAck(s, s); while (S.rcv[S.rbase]) { S.rcv[S.rbase]=2; S.rbase++; } }
+      else if (s < S.rbase && s >= S.rbase - w){ S.flashes.push({seq:s, t:S.t, txt:'dup'}); sendAck(s, s); }
+    }
+  }
+  function onAck(a){
+    if (proto==='gbn'){
+      if (a >= S.base && a < S.next){ for (let i=S.base;i<=a;i++) S.acked[i]=true; S.base=a+1; S.gtimer = S.base<S.next ? S.t+RTO : null; }
+    } else if (a >= S.base && a < S.next && !S.acked[a]){
+      S.acked[a]=true; delete S.timers[a]; while (S.acked[S.base]) S.base++;
+    }
+    if (S.base >= N && S.st.done===null) S.st.done = S.t;
+  }
+  function step(dt){
+    S.t += dt;
+    const w = Wv();
+    while (S.next < S.base + w && S.next < N){ S.queue.push({seq:S.next, retx:false}); S.next++; }
+    if (S.queue.length && S.t >= S.linkFree){
+      const q = S.queue.shift();
+      if (!(proto!=='gbn' && S.acked[q.seq])) launch(q.seq, q.retx);
+    }
+    for (let i=S.flying.length-1;i>=0;i--){
+      const f = S.flying[i];
+      if (S.t - f.t0 >= D){
+        S.flying.splice(i,1);
+        if (f.lost) continue;
+        f.kind==='data' ? onData(f) : onAck(f.seq);
+      }
+    }
+    if (proto==='gbn'){
+      if (S.gtimer!==null && S.t >= S.gtimer){
+        S.flashes.push({seq:S.base, t:S.t, txt:'timeout', top:true});
+        S.queue = []; for (let i=S.base;i<S.next;i++) S.queue.push({seq:i, retx:true}); S.gtimer = null;
+        if (S.queue.length===0) S.gtimer=null;
+      }
+    } else {
+      for (const k in S.timers){ if (S.t >= S.timers[k] && !S.acked[k]){ S.flashes.push({seq:+k, t:S.t, txt:'timeout', top:true}); S.queue.push({seq:+k, retx:true}); delete S.timers[k]; } }
+    }
+    S.flashes = S.flashes.filter(f => S.t - f.t < 1.4);
+  }
+  function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+  function pos(f){ const a = Math.min(1,(S.t-f.t0)/D); const x = colX(f.kind==='data'?f.seq:f.x); return f.kind==='data' ? [x, Ytop+22 + a*(Ybot-Ytop-44)] : [x, Ybot-22 - a*(Ybot-Ytop-44)]; }
+  function draw(){
+    const w = cv.clientWidth, cw = cellW();
+    ctx.clearRect(0,0,w,470);
+    ctx.font = '12px ui-monospace,Menlo,monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle = C.mute; ctx.textAlign='left';
+    ctx.fillText('SENDER', 40, 30); ctx.fillText('RECEIVER', 40, Ybot+48);
+    ctx.textAlign='center';
+    const wv = Wv();
+    // sender window outline
+    const x0 = colX(S.base) - cw/2 - 4, x1 = colX(Math.min(S.base + wv, N) - 1) + cw/2 + 4;
+    if (S.base < N){ ctx.strokeStyle = C.text; ctx.lineWidth = 2; rr(x0, Ytop-20, x1-x0, 40, 8); ctx.stroke(); }
+    const rx0 = colX(S.rbase) - cw/2 - 4, rx1 = colX(Math.min(S.rbase + (proto==='gbn'?1:wv), N) - 1) + cw/2 + 4;
+    if (S.rbase < N){ ctx.strokeStyle = C.buf; ctx.setLineDash([5,4]); rr(rx0, Ybot-20, rx1-rx0, 40, 8); ctx.stroke(); ctx.setLineDash([]); }
+    for (let i=0;i<N;i++){
+      const x = colX(i);
+      let c = '#2a3446';
+      if (S.acked[i]) c = C.ack; else if (S.sentOnce[i]) c = S.retxd[i] ? C.retx : C.data;
+      ctx.fillStyle = c; rr(x-cw/2, Ytop-14, cw, 28, 5); ctx.fill();
+      ctx.fillStyle = S.sentOnce[i]||S.acked[i] ? '#071018' : C.mute; ctx.fillText(i, x, Ytop);
+      const r = S.rcv[i]; ctx.fillStyle = r===2 ? C.ack : r===1 ? C.buf : '#2a3446'; rr(x-cw/2, Ybot-14, cw, 28, 5); ctx.fill();
+      ctx.fillStyle = r ? '#071018' : C.mute; ctx.fillText(i, x, Ybot);
+    }
+    // timers (bars under sender cells)
+    const tm = proto==='gbn' ? (S.gtimer!==null && S.base<N ? {[S.base]:S.gtimer} : {}) : S.timers;
+    for (const k in tm){ const x = colX(+k), frac = Math.max(0, (tm[k]-S.t)/RTO); ctx.fillStyle = frac < .25 ? C.lost : C.mute; ctx.fillRect(x-cw/2, Ytop+18, cw*frac, 3); }
+    for (const f of S.flying){
+      let [x,y] = pos(f);
+      if (f.lost){
+        const la = f.lostAt ?? (f.t0 + D*.5);
+        if (S.t >= la){
+          const k = (S.t - la) / .6;
+          if (k >= 1) continue;
+          const now = S.t; S.t = la; [x,y] = pos(f); S.t = now;
+          ctx.globalAlpha = 1 - k; ctx.fillStyle = C.lost; ctx.font = 'bold 20px sans-serif'; ctx.fillText('✕', x, y);
+          ctx.font = '12px ui-monospace,Menlo,monospace'; ctx.globalAlpha = 1; continue;
+        }
+      }
+      ctx.fillStyle = f.kind==='data' ? (f.retx ? C.retx : C.data) : C.ack;
+      if (f.kind==='data'){ rr(x-cw/2+3, y-10, cw-6, 20, 4); ctx.fill(); ctx.fillStyle='#071018'; ctx.fillText(f.seq, x, y); }
+      else { ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); ctx.fillStyle='#071018'; ctx.font='10px ui-monospace,Menlo,monospace'; ctx.fillText('A'+f.seq, x, y); ctx.font='12px ui-monospace,Menlo,monospace'; }
+    }
+    for (const f of S.flashes){
+      const a = 1 - (S.t - f.t)/1.4; ctx.globalAlpha = Math.max(0,a);
+      ctx.fillStyle = f.txt==='timeout' ? C.lost : C.retx;
+      ctx.fillText(f.txt, colX(f.seq), f.top ? Ytop-32 : Ybot+30); ctx.globalAlpha = 1;
+    }
+    if (S.st.done!==null){ ctx.fillStyle = C.ack; ctx.font='600 15px -apple-system,Segoe UI,sans-serif'; ctx.fillText(`✓ all ${N} packets delivered at t = ${S.st.done.toFixed(1)} (sim units)`, w/2, (Ytop+Ybot)/2); ctx.font='12px ui-monospace,Menlo,monospace'; }
+    $('#simStats').innerHTML = [
+      ['new DATA sent', S.st.data], ['retransmissions', S.st.retx], ['ACKs sent', S.st.acks]
+    ].map(([a,b])=>`<div class="card" style="padding:12px 16px"><span class="explain">${a}</span><div class="mono" style="font-size:24px">${b}</div></div>`).join('');
+  }
+  cv.addEventListener('click', ev => {
+    const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    let best = null, bd = 26;
+    for (const f of S.flying){ if (f.lost) continue; const [x,y]=pos(f); const d=Math.hypot(x-mx,y-my); if (d<bd){bd=d;best=f;} }
+    if (best){ best.lost = true; best.lostAt = S.t; S.st.lost++; }
+  });
+  let last = performance.now();
+  function loop(now){ const dt = Math.min(.05,(now-last)/1000)*speed; last = now; if (!paused && S.st.done===null) step(dt); draw(); requestAnimationFrame(loop); }
+  $$('[data-p]').forEach(b => b.onclick = () => { proto = b.dataset.p; $$('[data-p]').forEach(x=>x.classList.toggle('on', x===b)); reset(); });
+  $('#simW').oninput = e => { W = +e.target.value; $('#simWv').textContent = W; reset(); };
+  $('#simLoss').oninput = e => { lossP = e.target.value/100; $('#simLossv').textContent = e.target.value + '%'; };
+  $('#simSpeed').oninput = e => speed = e.target.value/100;
+  $('#simPause').onclick = e => { paused = !paused; e.target.textContent = paused ? 'play' : 'pause'; };
+  $('#simReset').onclick = reset;
+  fit(); reset(); requestAnimationFrame(loop);
+})();
+
+/* ---------------------------------------------------------------- emulator pipeline */
+(function emuAnim(){
+  const cv = $('#emuCv'), ctx = cv.getContext('2d');
+  const stages = ['rules','loss','corrupt','duplicate','reorder','FIFO queue','delay + jitter'];
+  function fit(){ const r=devicePixelRatio||1; cv.width=cv.clientWidth*r; cv.height=300*r; ctx.setTransform(r,0,0,r,0,0); }
+  addEventListener('resize', fit); fit();
+  let rng = 7; const rnd = () => (rng = (rng*1103515245 + 12345) % 2147483648) / 2147483648;
+  const P = []; let id = 0, lastSpawn = 0, held = null, qFree = 0;
+  const sx = i => 70 + i * (cv.clientWidth - 140) / (stages.length - 1);
+  function spawn(t){
+    const r = rnd(); let fate = 'ok';
+    if (r < .12) fate = 'loss'; else if (r < .22) fate = 'corrupt'; else if (r < .30) fate = 'dup'; else if (r < .38) fate = 'reorder';
+    P.push({id:id++, x:20, y:150, st:0, fate, t:t, wait:0, col:C.data, alpha:1, vy:0, copy:false});
+  }
+  function frame(ts){
+    const t = ts/1000, w = cv.clientWidth;
+    if (t - lastSpawn > .9){ spawn(t); lastSpawn = t; }
+    ctx.clearRect(0,0,w,300);
+    ctx.font='12px -apple-system,Segoe UI,sans-serif'; ctx.textAlign='center';
+    stages.forEach((s,i)=>{ const x=sx(i); ctx.fillStyle='#1a2333'; ctx.strokeStyle=C.line; ctx.beginPath(); ctx.roundRect(x-48,105,96,90,10); ctx.fill(); ctx.stroke(); ctx.fillStyle=C.mute; ctx.fillText(s, x, 92); });
+    ctx.fillStyle = C.mute; ctx.fillText('from sender', 30, 225); ctx.fillText('to receiver', w-40, 225);
+    for (let i=P.length-1;i>=0;i--){
+      const p = P[i];
+      if (p.wait > 0){ p.wait -= 1/60; }
+      else if (p.fate==='loss' && p.x >= sx(1)){ p.vy += .4; p.y += p.vy; p.alpha -= .02; p.col = C.lost; }
+      else {
+        p.x += 2.1;
+        if (p.fate==='corrupt' && p.x >= sx(2) && p.col!==C.retx){ p.col = C.retx; p.flash = 1; }
+        if (p.fate==='dup' && p.x >= sx(3) && !p.dupd){ p.dupd = true; P.push({...p, id:id++, x:p.x-26, copy:true, col:C.buf, fate:'ok', dupd:true}); }
+        if (p.fate==='reorder' && p.x >= sx(4) && !p.heldDone){ p.heldDone = true; p.wait = 1.0; p.col = '#ff9f43'; held = p; }
+        if (p.x >= sx(5) - 10 && !p.qd){ p.qd = true; const now = t; const start = Math.max(now, qFree); qFree = start + .35; p.wait = Math.max(0, start - now); }
+      }
+      if (p.alpha <= 0 || p.x > w + 20){ P.splice(i,1); continue; }
+      ctx.globalAlpha = Math.max(0,p.alpha); ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.roundRect(p.x-14, p.y-11, 28, 22, 5); ctx.fill();
+      ctx.fillStyle = '#071018'; ctx.font='bold 10px ui-monospace,Menlo,monospace'; ctx.fillText(p.copy ? p.id%100+'′' : p.id%100, p.x, p.y+4);
+      if (p.flash > 0){ ctx.fillStyle = C.retx; ctx.font='16px sans-serif'; ctx.fillText('⚡', p.x, p.y - 20); p.flash -= .01; }
+      ctx.globalAlpha = 1;
+    }
+    requestAnimationFrame(frame);
+  }
+  if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();};
+  requestAnimationFrame(frame);
+})();
+
+/* ---------------------------------------------------------------- RTO chart */
+(function rto(){
+  const svg = $('#rtoChart');
+  if (!DATA || !DATA.rtt) { svg.innerHTML = '<text x="20" y="40">run the experiments to embed traces</text>'; return; }
+  const keys = Object.keys(DATA.rtt);
+  $('#rtoTabs').innerHTML = keys.map((k,i)=>`<button data-r="${k}" class="${i?'':'on'}">${DATA.rtt[k].label}</button>`).join('');
+  function show(k){
+    const tr = DATA.rtt[k]; svg.innerHTML=''; svg.classList.remove('vis');
+    const W=560,H=300,m={l:48,r:12,t:12,b:30};
+    const pts = tr.pts, tmax = Math.max(...pts.map(p=>p[0]))||1;
+    const ymax = Math.max(...pts.map(p=>Math.max(p[1]||0,p[3]||0))) * 1.08;
+    const X = t => m.l + t/tmax*(W-m.l-m.r), Y = v => H-m.b - v/ymax*(H-m.t-m.b);
+    for (let i=0;i<=4;i++){ const v=ymax*i/4; el('line',{x1:m.l,x2:W-m.r,y1:Y(v),y2:Y(v),class:'ax','stroke-dasharray':'2 4'},svg); el('text',{x:m.l-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=Math.round(v); }
+    el('text',{x:m.l,y:H-8},svg).textContent='0 s'; el('text',{x:W-m.r,y:H-8,'text-anchor':'end'},svg).textContent=(tmax/1000).toFixed(1)+' s';
+    el('text',{x:m.l+4,y:m.t+10},svg).textContent='ms';
+    const line = (idx,col) => { const d = pts.filter(p=>p[idx]!=null).map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[idx]).toFixed(1)).join(''); const pa = el('path',{d,fill:'none',stroke:col,'stroke-width':2,class:'draw'},svg); const L = pa.getTotalLength(); pa.style.setProperty('--len', L); };
+    pts.forEach(p=>{ if (p[1]!=null) el('circle',{cx:X(p[0]),cy:Y(p[1]),r:1.8,fill:C.data,class:'dot'},svg); });
+    line(2, C.ack); line(3, C.retx);
+    (tr.to||[]).forEach(t=>el('line',{x1:X(t),x2:X(t),y1:m.t,y2:H-m.b,stroke:C.lost,'stroke-width':1,opacity:.6},svg));
+    $('#rtoNote').innerHTML = tr.note;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>svg.classList.add('vis')));
+  }
+  $$('#rtoTabs button').forEach(b=>b.onclick=()=>{$$('#rtoTabs button').forEach(x=>x.classList.toggle('on',x===b));show(b.dataset.r)});
+  const ob = new IntersectionObserver(es=>{ if (es[0].isIntersecting){ show(keys[0]); ob.disconnect(); } },{threshold:.3}); ob.observe(svg);
+})();
+
+/* ---------------------------------------------------------------- sequence wheel */
+(function wheel(){
+  const svg = $('#wheel'); let proto='sr', k=3, W=5;
+  function draw(){
+    const M = 1<<k; $('#wW').max = M; if (W > M) W = M; $('#wWv').textContent = W; $('#wkv').textContent = k;
+    svg.innerHTML='';
+    const cx=210, cy=210, R1=170, R2=120, b=0;
+    const old = new Set(), acc = new Set();
+    for (let i=0;i<W;i++) old.add((b+i)%M);
+    if (proto==='gbn') acc.add((b+W)%M); else for (let i=0;i<W;i++) acc.add((b+W+i)%M);
+    const col = [...old].filter(x=>acc.has(x));
+    for (let s=0;s<M;s++){
+      const a0 = (s/M)*2*Math.PI - Math.PI/2, a1 = ((s+1)/M)*2*Math.PI - Math.PI/2, g = .015;
+      const arc = (r, w, fill) => { const p=(a,rr)=>[cx+rr*Math.cos(a), cy+rr*Math.sin(a)]; const [x1,y1]=p(a0+g,r),[x2,y2]=p(a1-g,r),[x3,y3]=p(a1-g,r-w),[x4,y4]=p(a0+g,r-w);
+        const e = el('path',{d:`M${x1},${y1}A${r},${r} 0 0 1 ${x2},${y2}L${x3},${y3}A${r-w},${r-w} 0 0 0 ${x4},${y4}Z`,fill,opacity:0},svg);
+        e.animate([{opacity:0,transform:'scale(.96)'},{opacity:1,transform:'none'}],{duration:400,delay:s*35,fill:'forwards'}); e.style.transformOrigin='210px 210px'; return e; };
+      arc(R1, 34, old.has(s) ? (acc.has(s) ? C.lost : C.retx) : '#1f2939');
+      arc(R2, 34, acc.has(s) ? (old.has(s) ? C.lost : C.data) : '#1f2939');
+      const am = (a0+a1)/2, t = el('text',{x:cx+(R1+18)*Math.cos(am), y:cy+(R1+18)*Math.sin(am), fill:C.text},svg); t.textContent = s;
+    }
+    const c1 = el('text',{x:cx,y:cy-10,fill:col.length?C.lost:C.ack,'font-size':22,'font-weight':700},svg); c1.textContent = col.length ? 'ALIASING' : 'SAFE';
+    const c2 = el('text',{x:cx,y:cy+16,fill:C.mute},svg); c2.textContent = `M = 2^${k} = ${M}`;
+    const lim = proto==='gbn' ? M-1 : M/2;
+    $('#wheelText').innerHTML = `<p class="explain" style="margin:0">Outer ring: numbers of the old window the sender retransmits (b … b+W−1, here b = 0).
+      Inner ring: what the receiver accepts after the whole window arrived (${proto==='gbn'?'GBN: only (b+W) mod M':'SR: [b+W, b+2W) mod M'}).</p>
+      <p style="margin:10px 0 0">${col.length
+        ? `<b class="bad">W = ${W} &gt; ${lim}</b>: number${col.length>1?'s':''} <b>${col.join(', ')}</b> appear${col.length>1?'':'s'} in both rings — the retransmitted old packet ${col[0]} is accepted as packet ${col[0]+M}. The transfer finishes, but the SHA-256 differs.`
+        : `<b class="ok">W = ${W} ≤ ${lim}</b>: the rings never share a number, so every old retransmission is recognised and only re-ACKed.`}</p>`;
+  }
+  $$('[data-w]').forEach(b=>b.onclick=()=>{proto=b.dataset.w;$$('[data-w]').forEach(x=>x.classList.toggle('on',x===b));draw()});
+  $('#wk').oninput=e=>{k=+e.target.value;draw()}; $('#wW').oninput=e=>{W=+e.target.value;draw()};
+  draw();
+  const t = $('#exp5Table');
+  if (DATA && DATA.exp5){
+    t.innerHTML = '<tr><th>case</th><th>limit</th><th>W that worked</th><th>failing W</th><th>result</th></tr>' + DATA.exp5.map(r=>
+      `<tr><td>${r.arq.toUpperCase()} k=${r.k}</td><td class="num">${r.limit}</td><td class="mono">${r.ok.join(' ')}</td><td class="num">${r.fail}</td><td class="${r.failed&&r.allok?'ok':'bad'}">${r.failed?'hash differs ✓':'no failure'}${r.det?' · reproducible':''}</td></tr>`).join('');
+  }
+})();
+
+/* ---------------------------------------------------------------- result charts */
+function barChart(svg, groups, series, opts){
+  svg.innerHTML=''; const W=560,H=300,m={l:52,r:10,t:14,b:36};
+  const ymax = opts.ymax || Math.max(...groups.flatMap(g=>series.map(s=>g.v[s.k]||0)))*1.12;
+  const Y = v => H-m.b - v/ymax*(H-m.t-m.b);
+  for (let i=0;i<=4;i++){ const v=ymax*i/4; el('line',{x1:m.l,x2:W-m.r,y1:Y(v),y2:Y(v),class:'ax','stroke-dasharray':'2 4'},svg); el('text',{x:m.l-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=opts.fmt?opts.fmt(v):Math.round(v); }
+  const gw = (W-m.l-m.r)/groups.length, bw = Math.min(26,(gw-12)/series.length);
+  const bars=[];
+  groups.forEach((g,gi)=>{
+    const gx = m.l + gi*gw + (gw - bw*series.length)/2;
+    series.forEach((s,si)=>{ const v=g.v[s.k]; if (v==null) return; const x=gx+si*bw;
+      const r = el('rect',{x:x+1,width:bw-2,y:H-m.b,height:0,rx:3,fill:s.c,class:'bar'},svg);
+      const tt = el('title',{},r); tt.textContent = `${s.k} ${g.label}: ${opts.fmt?opts.fmt(v):v}`;
+      bars.push([r,Y(v),H-m.b-Y(v)]); });
+    el('text',{x:m.l+gi*gw+gw/2,y:H-m.b+16,'text-anchor':'middle'},svg).textContent=g.label;
+  });
+  if (opts.theory){ const d = groups.map((g,gi)=>g.th==null?'':`${gi&&groups[gi-1].th!=null?'L':'M'}${m.l+gi*gw+gw/2},${Y(g.th)}`).join(''); const p=el('path',{d,fill:'none',stroke:'#fff','stroke-width':1.5,'stroke-dasharray':'4 3',opacity:.85},svg); groups.forEach((g,gi)=>{ if(g.th!=null) el('circle',{cx:m.l+gi*gw+gw/2,cy:Y(g.th),r:3,fill:'#fff'},svg); }); }
+  if (opts.xlabel) el('text',{x:(W)/2,y:H-4,'text-anchor':'middle'},svg).textContent=opts.xlabel;
+  if (opts.ylabel) el('text',{x:m.l+4,y:m.t+2},svg).textContent=opts.ylabel;
+  const ob = new IntersectionObserver(es=>{ if(es[0].isIntersecting){ bars.forEach(([r,y,h],i)=>setTimeout(()=>{r.setAttribute('y',y);r.setAttribute('height',h)},i*40)); ob.disconnect(); } },{threshold:.3}); ob.observe(svg);
+}
+(function results(){
+  if (!DATA) return;
+  const e1 = DATA.exp1;
+  const ws = [1,2,4,8,16,32];
+  const rtt = 48.35, lr = 8.272;
+  barChart($('#ch1'), ws.map(w=>({label:'W='+w, v:{GBN:e1['gbn_'+w], SR:e1['sr_'+w], SW: w===1?e1['sw_1']:null}, th: Math.max(256*rtt/w, 255*lr+rtt)/1000})),
+    [{k:'SW',c:C.retx},{k:'GBN',c:C.data},{k:'SR',c:C.buf}], {theory:true, ylabel:'completion (s)', fmt:v=>v.toFixed(1)});
+  const e2 = DATA.exp2;
+  barChart($('#ch2'), ['0','0.05','0.10'].map(l=>({label:'loss '+Math.round(l*100)+'%', v:{SW:e2['sw_'+l], GBN:e2['gbn_'+l], SR:e2['sr_'+l]}})),
+    [{k:'SW',c:C.retx},{k:'GBN',c:C.data},{k:'SR',c:C.buf}], {ylabel:'goodput (kbit/s)'});
+  const e3 = DATA.exp3;
+  barChart($('#ch3'), [20,50,100,200].map(d=>({label:d+' ms', v:{SW:e3['sw_'+d], 'SR16':e3['sr16_'+d], 'SR64':e3['sr64_'+d]}})),
+    [{k:'SW',c:C.retx},{k:'SR16',c:C.data},{k:'SR64',c:C.buf}], {ymax:100, ylabel:'utilization (%)', fmt:v=>Math.round(v)});
+  const e4 = DATA.exp4;
+  $('#exp4Table').innerHTML = '<tr><th>impairment 5 %</th><th>protocol</th><th class="num">time (s)</th><th class="num">retx</th><th>SHA-256</th></tr>' +
+    e4.map(r=>`<tr><td>${r.imp}</td><td>${r.arq.toUpperCase()}</td><td class="num">${r.t.toFixed(2)}</td><td class="num">${r.retx}</td><td class="${r.ok?'ok':'bad'}">${r.ok?'identical ✓':'differs ✗'}</td></tr>`).join('');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Experiment 5 (gbn_k4): baseline link, no random impairments.
+# After the RTO estimator has converged, one block of consecutive ACKs covering a whole
+# failing window is dropped. Every packet of that window times out and is retransmitted,
+# but the receiver's window has already moved past them.
+rate_bps  = 1000000
+delay_ms  = 20
+queue_cap = 128
+seed      = 1
+rule drop ack idx=100-115

@@ -1,0 +1,4 @@
+# Experiment 5 in miniature: use with  try.sh sr 5 k=3  (fails)  vs  try.sh sr 4 k=3  (works)
+rate_bps = 1000000
+delay_ms = 20
+rule drop ack idx=100-104
