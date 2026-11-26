@@ -487,6 +487,8 @@ static void usage(void)
 "  --run-dir DIR        also write DIR/effective_scenario.txt\n"
 "  --idle-exit-ms N     exit after N ms with no traffic and nothing pending [0 = never]\n"
 "  --run-id STR         id written to the log header\n"
+"  --spin-us N          busy-wait the last N us before a delivery for timing accuracy\n"
+"                       [200 on Linux, 5000 on macOS]\n"
 "Stops cleanly on SIGINT/SIGTERM. Scenario keys: rate_bps rate_fwd_bps rate_rev_bps delay_ms\n"
 "delay_fwd_ms delay_rev_ms jitter_ms jitter_fwd_ms jitter_rev_ms queue_cap loss_data loss_ack\n"
 "corrupt duplicate reorder reorder_hold_max_ms seed; rule <drop|delay|corrupt|duplicate>\n"
@@ -497,6 +499,11 @@ int main(int argc, char **argv)
 {
     const char *scen = NULL, *logp = NULL, *run_dir = NULL, *run_id = "";
     long sport = 6000, rport = 6001, idle_ms = 0;
+#ifdef __APPLE__
+    long spin_us = 5000;    /* macOS coalesces timers by several ms: wake early, then spin */
+#else
+    long spin_us = 200;
+#endif
     const char *seed_s = NULL;
     char **sets = calloc((size_t)argc, sizeof *sets);
     int nsets = 0;
@@ -506,10 +513,11 @@ int main(int argc, char **argv)
         {"scenario", 1, 0, 's'}, {"seed", 1, 0, 'S'}, {"set", 1, 0, 'x'},
         {"sender-port", 1, 0, 'a'}, {"receiver-port", 1, 0, 'b'}, {"receiver", 1, 0, 'r'},
         {"log", 1, 0, 'l'}, {"run-dir", 1, 0, 'd'}, {"idle-exit-ms", 1, 0, 'I'},
-        {"run-id", 1, 0, 'i'}, {"help", 0, 0, 'h'}, {0, 0, 0, 0}};
+        {"run-id", 1, 0, 'i'}, {"spin-us", 1, 0, 'P'}, {"help", 0, 0, 'h'}, {0, 0, 0, 0}};
     int c;
     while ((c = getopt_long(argc, argv, "", opts, NULL)) != -1) {
         switch (c) {
+        case 'P': if (parse_long(optarg, 0, 1000000, &spin_us)) die_usage("emulator", "bad --spin-us"); break;
         case 's': scen = optarg; break;
         case 'S': seed_s = optarg; break;
         case 'x': sets[nsets++] = optarg; break;
@@ -545,8 +553,8 @@ int main(int argc, char **argv)
     char ra[64];
     sockaddr_str(&rcv_addr, ra, sizeof ra);
     log_hdr(&L, "prog=emulator run_id=%s start_us=%lld", run_id, (long long)now_us());
-    log_hdr(&L, "config scenario=%s sender_port=%ld receiver_port=%ld receiver=%s idle_exit_ms=%ld",
-            scen, sport, rport, ra, idle_ms);
+    log_hdr(&L, "config scenario=%s sender_port=%ld receiver_port=%ld receiver=%s idle_exit_ms=%ld spin_us=%ld",
+            scen, sport, rport, ra, idle_ms, spin_us);
     dump_scenario(L.f, "# scenario ");
     log_hdr(&L, "t_us,prog,event,dir,type,seq,abs,plen,bytes,info");
     if (run_dir) {
@@ -575,6 +583,12 @@ int main(int argc, char **argv)
         if (idle_check) {
             int64_t idl = last_rx + idle_ms * 1000;
             if (dl < 0 || idl < dl) dl = idl;
+        }
+        /* sleep until spin_us before the deadline, then poll with a zero timeout (spin) */
+        if (dl >= 0) {
+            dl -= spin_us;
+            int64_t t = now_us();
+            if (dl < t) dl = t;
         }
         int ra_, rb_;
         wait_readable(fdA, fdB, dl, &ra_, &rb_);
