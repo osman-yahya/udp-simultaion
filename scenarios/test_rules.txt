@@ -1,0 +1,11 @@
+# Per-packet rule test on top of the baseline link
+rate_bps = 1000000
+delay_ms = 20
+queue_cap = 128
+seed = 1
+rule drop    start idx=0                 # first START lost -> handshake retransmits
+rule drop    data  idx=12                # 12th DATA datagram dropped
+rule delay   ack   seq=30 occ=1 ms=200   # ACK 30 arrives 200 ms late -> delayed old packet
+rule corrupt data  idx=40                # one bit flipped in the 40th DATA datagram
+rule duplicate ack idx=60
+rule drop    ack   idx=100-104           # a burst of 5 ACKs lost

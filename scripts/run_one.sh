@@ -4,8 +4,9 @@
 # usage: scripts/run_one.sh --dir RUN_DIR [--arq sr] [--window 16] [--k 7] [--payload 1024]
 #                           [--scenario scenarios/baseline.txt] [--seed N] [--set key=value]...
 #                           [--file data/testfile.bin] [--rto-init MS] [--rto-min MS] [--rto-max MS]
-#                           [--max-retries N] [--timeout SEC]
-# env: PORT_BASE (default 6000): emulator ports PORT_BASE / PORT_BASE+1, receiver PORT_BASE+1000
+#                           [--max-retries N] [--backoff-reset 0|1] [--timeout SEC]
+# env: BACKOFF_RESET (default 0) is passed to the sender as --backoff-reset.
+#      PORT_BASE (default 6000): emulator ports PORT_BASE / PORT_BASE+1, receiver PORT_BASE+1000
 #      so several runs can execute in parallel with different PORT_BASE values.
 # Produces RUN_DIR/{sender,receiver,emulator}.log effective_scenario.txt params.txt received.bin
 #                  result.txt summary.json rtt.csv
@@ -15,7 +16,7 @@ BIN="$ROOT/bin"
 
 DIR=""; ARQ=sr; W=16; K=7; PAYLOAD=1024; SCEN="$ROOT/scenarios/baseline.txt"; SEED=""
 FILE="$ROOT/data/testfile.bin"; RTO_INIT=1000; RTO_MIN=200; RTO_MAX=60000; MAX_RETRIES=50
-TIMEOUT=900; SETS=()
+TIMEOUT=900; SETS=(); BACKOFF_RESET="${BACKOFF_RESET:-0}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR="$2"; shift 2;;
@@ -31,6 +32,7 @@ while [ $# -gt 0 ]; do
     --rto-min) RTO_MIN="$2"; shift 2;;
     --rto-max) RTO_MAX="$2"; shift 2;;
     --max-retries) MAX_RETRIES="$2"; shift 2;;
+    --backoff-reset) BACKOFF_RESET="$2"; shift 2;;
     --timeout) TIMEOUT="$2"; shift 2;;
     -h|--help) sed -n '2,13p' "$0"; exit 0;;
     *) echo "run_one.sh: unknown option $1" >&2; exit 1;;
@@ -55,7 +57,7 @@ RCV_ARGS=(--port "$RPORT" --out "$DIR/received.bin" --arq "$ARQ" --window "$W" -
           --payload "$PAYLOAD" --log "$DIR/receiver.log" --run-id "$RUN_ID")
 SND_ARGS=(--file "$FILE" --emu "127.0.0.1:$EPORT" --arq "$ARQ" --window "$W" --k "$K"
           --payload "$PAYLOAD" --rto-init "$RTO_INIT" --rto-min "$RTO_MIN" --rto-max "$RTO_MAX"
-          --max-retries "$MAX_RETRIES" --log "$DIR/sender.log" --run-id "$RUN_ID")
+          --max-retries "$MAX_RETRIES" --backoff-reset "$BACKOFF_RESET" --log "$DIR/sender.log" --run-id "$RUN_ID")
 
 {
   echo "run_id=$RUN_ID"

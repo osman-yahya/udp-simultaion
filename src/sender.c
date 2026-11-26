@@ -19,7 +19,7 @@
 typedef struct {
     const char *file, *log, *run_id;
     struct sockaddr_in emu;
-    long bind_port, window, k, payload, rto_init, rto_min, rto_max, max_retries;
+    long bind_port, window, k, payload, rto_init, rto_min, rto_max, max_retries, backoff_reset;
     int arq;
 } cfg_t;
 
@@ -55,6 +55,8 @@ static void usage(void)
 "  --rto-min MS         RTO lower bound                   [200]\n"
 "  --rto-max MS         RTO upper bound                   [60000]\n"
 "  --max-retries N      consecutive timeouts before FAIL  [50]\n"
+"  --backoff-reset 0|1  1: an ACK that advances base cancels the timeout backoff\n"
+"                       (RTO recomputed from SRTT/RTTVAR; Karn sampling unchanged) [0]\n"
 "  --log PATH           event log (required)\n"
 "  --run-id STR         id written to the log header      []\n"
 "exit codes: 0 success, 1 usage/config error, 2 transfer failed\n");
@@ -72,6 +74,7 @@ static void parse_args(int argc, char **argv)
         {"arq", 1, 0, 'a'}, {"window", 1, 0, 'w'}, {"k", 1, 0, 'k'},
         {"payload", 1, 0, 'p'}, {"rto-init", 1, 0, 'I'}, {"rto-min", 1, 0, 'm'},
         {"rto-max", 1, 0, 'X'}, {"max-retries", 1, 0, 'r'}, {"log", 1, 0, 'l'},
+        {"backoff-reset", 1, 0, 'B'},
         {"run-id", 1, 0, 'i'}, {"help", 0, 0, 'h'}, {0, 0, 0, 0}};
     int c;
     while ((c = getopt_long(argc, argv, "", opts, NULL)) != -1) {
@@ -87,6 +90,7 @@ static void parse_args(int argc, char **argv)
         case 'm': if (parse_long(optarg, 1, 3600000, &C.rto_min)) die_usage("sender", "bad --rto-min"); break;
         case 'X': if (parse_long(optarg, 1, 3600000, &C.rto_max)) die_usage("sender", "bad --rto-max"); break;
         case 'r': if (parse_long(optarg, 1, 1000000, &C.max_retries)) die_usage("sender", "bad --max-retries"); break;
+        case 'B': if (parse_long(optarg, 0, 1, &C.backoff_reset)) die_usage("sender", "bad --backoff-reset"); break;
         case 'l': C.log = optarg; break;
         case 'i': C.run_id = optarg; break;
         case 'h': usage(); exit(0);
@@ -225,6 +229,7 @@ static void on_ack(const pkt_t *p, size_t n, int64_t t)
         }
         uint32_t newly = k - base + 1;
         if (!retx[k]) take_sample(k, t);
+        else if (C.backoff_reset) rto_reset_backoff(&R);
         base = k + 1;
         gbn_tocount = 0;
         gbn_deadline = base < nextseq ? t + R.rto : -1;
@@ -239,8 +244,10 @@ static void on_ack(const pkt_t *p, size_t n, int64_t t)
         if (!acked[k]) {
             acked[k] = 1;
             newly = 1;
-            if (!retx[k]) take_sample(k, t);
+            uint32_t old_base = base;
             while (base < nextseq && acked[base]) base++;
+            if (!retx[k]) take_sample(k, t);
+            else if (C.backoff_reset && base != old_base) rto_reset_backoff(&R);
         }
         log_ev(&L, t, "ACK_RECV", 0, "ACK", a, k, 0, (long)n, "newly_acked=%u;base=%u", newly, base);
     }
@@ -329,9 +336,9 @@ int main(int argc, char **argv)
     sockaddr_str(&C.emu, emu, sizeof emu);
     log_hdr(&L, "prog=sender run_id=%s start_us=%lld", C.run_id, (long long)now_us());
     log_hdr(&L, "config file=%s file_bytes=%llu total_pkts=%u emu=%s bind_port=%ld arq=%s window=%ld k=%ld payload=%ld "
-                "rto_init_ms=%ld rto_min_ms=%ld rto_max_ms=%ld max_retries=%ld",
+                "rto_init_ms=%ld rto_min_ms=%ld rto_max_ms=%ld max_retries=%ld backoff_reset=%ld",
             C.file, (unsigned long long)fsize, total, emu, C.bind_port, arq_str(C.arq), C.window, C.k,
-            C.payload, C.rto_init, C.rto_min, C.rto_max, C.max_retries);
+            C.payload, C.rto_init, C.rto_min, C.rto_max, C.max_retries, C.backoff_reset);
     log_hdr(&L, "t_us,prog,event,dir,type,seq,abs,plen,bytes,info");
 
     install_signals();

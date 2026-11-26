@@ -95,5 +95,7 @@ typedef struct {
 void rto_init(rto_t *r, int64_t init_us, int64_t min_us, int64_t max_us);
 void rto_sample(rto_t *r, int64_t rtt_us);
 void rto_backoff(rto_t *r);
+/* drop any backoff: RTO = clamp(SRTT + max(G, 4*RTTVAR)) (no-op before the first sample) */
+void rto_reset_backoff(rto_t *r);
 
 #endif

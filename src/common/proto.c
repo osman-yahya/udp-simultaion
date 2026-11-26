@@ -205,3 +205,11 @@ void rto_backoff(rto_t *r)
     int64_t d = r->rto * 2;
     r->rto = d > r->rto_max ? r->rto_max : d;
 }
+
+void rto_reset_backoff(rto_t *r)
+{
+    if (!r->have_sample) return;
+    double var = RTO_K * r->rttvar;
+    r->rto_raw = (int64_t)llround(r->srtt + (var > RTO_G ? var : RTO_G));
+    r->rto = clamp64(r->rto_raw, r->rto_min, r->rto_max);
+}
