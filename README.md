@@ -96,7 +96,7 @@ Every program prints its options and defaults with `--help`.
 | `--receiver HOST:PORT` | `127.0.0.1:7000` | receiver address |
 | `--run-dir DIR` | | also write `DIR/effective_scenario.txt` |
 | `--idle-exit-ms N` | `0` (never) | exit after N ms with no traffic and nothing pending |
-| `--spin-us N` | `200` Linux / `5000` macOS | busy-wait the last N µs before a delivery for timing accuracy |
+| `--spin-us N` | `200` Linux / `1000` macOS | busy-wait the last N µs before a delivery for timing accuracy |
 | `--run-id STR` | | written to the log header |
 
 The emulator stops cleanly on SIGINT/SIGTERM.

@@ -223,8 +223,9 @@ Every datagram arriving in a direction goes through these stages in this order:
 Delivery is **scheduled from computed times**, not from when the loop wakes up, so timer lateness
 never accumulates. Pending deliveries live in a min-heap ordered by `deliver_at` (insertion order
 breaks ties). To deliver on time despite OS timer slack, the loop sleeps until `--spin-us` before
-the next deadline and then polls with a zero timeout (default 200 µs on Linux, 5 ms on macOS where
-timers are coalesced by several ms). The `OUT` event logs the actual lateness.
+the next deadline and then polls with a zero timeout (default 200 µs on Linux, 1 ms on macOS). On
+macOS, where timers are coalesced by up to ~5 ms for longer sleeps, each sleep is additionally sliced
+into pieces of at most 2 ms. The `OUT` event logs the actual lateness (`late_us`).
 
 **Determinism.** The PRNG is our own splitmix64. For the i-th datagram arriving in direction d a
 fresh generator is seeded with `splitmix64(seed ⊕ (d ≪ 56) ⊕ i)` and the decisions are drawn

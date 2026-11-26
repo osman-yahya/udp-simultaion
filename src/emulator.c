@@ -488,7 +488,7 @@ static void usage(void)
 "  --idle-exit-ms N     exit after N ms with no traffic and nothing pending [0 = never]\n"
 "  --run-id STR         id written to the log header\n"
 "  --spin-us N          busy-wait the last N us before a delivery for timing accuracy\n"
-"                       [200 on Linux, 5000 on macOS]\n"
+"                       [200 on Linux, 1000 on macOS (+ sleeps sliced to 2 ms)]\n"
 "Stops cleanly on SIGINT/SIGTERM. Scenario keys: rate_bps rate_fwd_bps rate_rev_bps delay_ms\n"
 "delay_fwd_ms delay_rev_ms jitter_ms jitter_fwd_ms jitter_rev_ms queue_cap loss_data loss_ack\n"
 "corrupt duplicate reorder reorder_hold_max_ms seed; rule <drop|delay|corrupt|duplicate>\n"
@@ -500,9 +500,12 @@ int main(int argc, char **argv)
     const char *scen = NULL, *logp = NULL, *run_dir = NULL, *run_id = "";
     long sport = 6000, rport = 6001, idle_ms = 0;
 #ifdef __APPLE__
-    long spin_us = 5000;    /* macOS coalesces timers by several ms: wake early, then spin */
+    /* macOS coalesces timers (more for longer sleeps): sleep in short slices, wake early, spin */
+    long spin_us = 1000;
+    const int64_t max_sleep_us = 2000;
 #else
     long spin_us = 200;
+    const int64_t max_sleep_us = 0;     /* no slicing needed on Linux */
 #endif
     const char *seed_s = NULL;
     char **sets = calloc((size_t)argc, sizeof *sets);
@@ -589,6 +592,7 @@ int main(int argc, char **argv)
             dl -= spin_us;
             int64_t t = now_us();
             if (dl < t) dl = t;
+            if (max_sleep_us > 0 && dl - t > max_sleep_us) dl = t + max_sleep_us;
         }
         int ra_, rb_;
         wait_readable(fdA, fdB, dl, &ra_, &rb_);

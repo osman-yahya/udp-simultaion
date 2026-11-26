@@ -12,8 +12,8 @@ fixed by the team in a written specification before implementation. Claude Code 
 * write the unit tests (`tests/unit_tests.c`) and end-to-end tests (`tests/integration.sh`);
 * write the run/experiment scripts (`scripts/`, `experiments/`) and the analysis scripts
   (`analysis/metrics.py`, `analysis/aggregate.py`);
-* debug timing: it found that macOS coalesces `pselect()` timeouts by ~4 ms, which inflated the
-  measured RTT, and added the emulator's `--spin-us` option;
+* debug timing: it found that macOS coalesces `pselect()` timeouts by up to ~5 ms, which inflated
+  the measured RTT, and added the emulator's `--spin-us` option and sleep slicing on macOS;
 * identify the RTO backoff behaviour of GBN under heavy loss (pure RFC 6298 + Karn) and add the
   optional `--backoff-reset` flag (off by default) so the team could decide;
 * draft the README, `docs/PROTOCOL.md`, `docs/LOGFORMAT.md`, the state-machine sources in
