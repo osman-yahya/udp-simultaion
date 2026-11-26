@@ -10,7 +10,7 @@
 #   loss=P  ackloss=P  corrupt=P  dup=P  reorder=P                       (probabilities)
 #   delay=MS  jitter=MS  rate=BPS  queue=N                               (link)
 #   <scenario_key>=V any other scenario key, e.g. delay_rev_ms=80 rate_rev_bps=64000
-#   k=N  payload=N  seed=N  rto_min=MS  rto_init=MS  br=0|1 (--backoff-reset)
+#   k=N  payload=N  seed=N  rto_min=MS  rto_init=MS  br=0|1 (--backoff-reset, default 1)
 #   file=PATH        file to send                                         [data/testfile.bin]
 #   name=NAME        run directory name under runs/helper/               [auto]
 #   timeline[=N]     also print the first N merged events (default 40)

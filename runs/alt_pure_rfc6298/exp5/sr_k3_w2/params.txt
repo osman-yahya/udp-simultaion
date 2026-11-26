@@ -1,0 +1,9 @@
+run_id=exp5/sr_k3_w2
+date=2026-11-26T13:08:50Z
+file=/Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/data/testfile.bin
+scenario=/Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/scenarios/exp5/sr_k3.txt
+seed=<from scenario>
+sets=
+emulator --scenario /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/scenarios/exp5/sr_k3.txt --sender-port 7500 --receiver-port 7501 --receiver 127.0.0.1:8500 --log /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp5/sr_k3_w2/emulator.log --run-dir /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp5/sr_k3_w2 --idle-exit-ms 120000 --run-id exp5/sr_k3_w2
+receiver --port 8500 --out /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp5/sr_k3_w2/received.bin --arq sr --window 2 --k 3 --payload 1024 --linger-ms 3000 --idle-timeout-ms 60000 --log /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp5/sr_k3_w2/receiver.log --run-id exp5/sr_k3_w2
+sender --file /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/data/testfile.bin --emu 127.0.0.1:7500 --arq sr --window 2 --k 3 --payload 1024 --rto-init 1000 --rto-min 200 --rto-max 60000 --max-retries 50 --backoff-reset 0 --log /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp5/sr_k3_w2/sender.log --run-id exp5/sr_k3_w2

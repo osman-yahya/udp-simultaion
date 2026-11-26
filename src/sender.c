@@ -56,7 +56,8 @@ static void usage(void)
 "  --rto-max MS         RTO upper bound                   [60000]\n"
 "  --max-retries N      consecutive timeouts before FAIL  [50]\n"
 "  --backoff-reset 0|1  1: an ACK that advances base cancels the timeout backoff\n"
-"                       (RTO recomputed from SRTT/RTTVAR; Karn sampling unchanged) [0]\n"
+"                       (RTO recomputed from SRTT/RTTVAR; Karn sampling unchanged);\n"
+"                       0: pure RFC 6298 (backoff kept until a valid sample)   [1]\n"
 "  --log PATH           event log (required)\n"
 "  --run-id STR         id written to the log header      []\n"
 "exit codes: 0 success, 1 usage/config error, 2 transfer failed\n");
@@ -66,6 +67,7 @@ static void parse_args(int argc, char **argv)
 {
     C.arq = ARQ_SR; C.window = 16; C.k = 7; C.payload = 1024;
     C.rto_init = 1000; C.rto_min = 200; C.rto_max = 60000; C.max_retries = 50;
+    C.backoff_reset = 1;
     C.run_id = "";
     parse_hostport("127.0.0.1:6000", &C.emu);
 

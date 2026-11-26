@@ -1,0 +1,5 @@
+sender_exit=0
+receiver_exit=0
+sha256_original=b2c14135bd8cb46c01c1a3be12b074b064537e728f202eaa1e465139b1538bab
+sha256_received=d8b9e40d7eca08b0c22593821159b7b1d6fe3bba86a032e2e67571b9b1d8e5fd
+integrity=no

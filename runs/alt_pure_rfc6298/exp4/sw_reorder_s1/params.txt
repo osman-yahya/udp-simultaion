@@ -1,0 +1,9 @@
+run_id=exp4/sw_reorder_s1
+date=2026-11-26T13:09:04Z
+file=/Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/data/testfile.bin
+scenario=/Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/scenarios/baseline.txt
+seed=1
+sets=reorder=0.05
+emulator --scenario /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/scenarios/baseline.txt --sender-port 7400 --receiver-port 7401 --receiver 127.0.0.1:8400 --log /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp4/sw_reorder_s1/emulator.log --run-dir /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp4/sw_reorder_s1 --idle-exit-ms 120000 --run-id exp4/sw_reorder_s1 --seed 1 --set reorder=0.05
+receiver --port 8400 --out /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp4/sw_reorder_s1/received.bin --arq sw --window 1 --k 7 --payload 1024 --linger-ms 3000 --idle-timeout-ms 60000 --log /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp4/sw_reorder_s1/receiver.log --run-id exp4/sw_reorder_s1
+sender --file /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/data/testfile.bin --emu 127.0.0.1:7400 --arq sw --window 1 --k 7 --payload 1024 --rto-init 1000 --rto-min 200 --rto-max 60000 --max-retries 50 --backoff-reset 0 --log /Users/osmanakinci/Desktop/Okul/Projeler/BLG374E Project/runs/exp4/sw_reorder_s1/sender.log --run-id exp4/sw_reorder_s1

@@ -112,9 +112,9 @@ def main():
         "sr32": ("exp1", "sr_w32", "SR W=32 · ideal",
                  "Ideal network, SR W = 32: the first window's RTT ramps from 48 ms to ≈ 265 ms through queueing faster than "
                  "SRTT follows, so a few packets time out spuriously (red lines) early in the transfer."),
-        "gbn10": ("exp2", "gbn_loss0.10_s1", "GBN · 10 % loss",
+        "gbn10": ("alt_pure_rfc6298/exp2", "gbn_loss0.10_s1", "GBN · 10 % loss (pure RFC 6298)",
                   "GBN, 10 % loss, pure RFC 6298 + Karn: after a timeout every outstanding packet is a retransmission, so no valid "
-                  "sample arrives and the backoff doubles up to the 60 s ceiling. (--backoff-reset 1 avoids this.)"),
+                  "sample arrives and the backoff doubles up to the 60 s ceiling. Our default (--backoff-reset 1) avoids this."),
     }.items():
         t = trace(*args)
         if t:

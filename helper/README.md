@@ -19,7 +19,7 @@ helper/try.sh gbn 8 loss=0.1 seed=3               # 10 % DATA loss, seed 3
 helper/try.sh sr 16 corrupt=0.05 timeline=30      # + first 30 timeline lines
 helper/try.sh sw preset=rules_showcase timeline=60
 helper/try.sh sr 64 preset=satellite              # long RTT, big window
-helper/try.sh gbn 16 preset=lossy br=1            # sender with --backoff-reset 1
+helper/try.sh gbn 16 preset=lossy br=0            # pure RFC 6298 backoff (default br=1)
 helper/compare.sh 16 loss=0.05                    # SW vs GBN vs SR
 helper/compare.sh 8 preset=chaos seed=2
 

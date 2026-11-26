@@ -76,8 +76,10 @@ acknowledged**; the sender's timer recovers it.
 6. **Receiver termination.** Once all packets are delivered the receiver writes the file and
    **lingers** (like TCP TIME_WAIT): it keeps re-ACKing retransmitted DATA and answering START,
    and exits 0 once `--linger-ms` passes without any datagram. Reason: the last ACK may be lost.
-7. Before completion, if no datagram arrives for `--idle-timeout-ms`, the receiver writes what it
-   has, logs `FAIL` and exits 2. No run can hang.
+7. Before completion, if no datagram arrives for `--idle-timeout-ms` (default 150 s), the receiver
+   writes what it has, logs `FAIL` and exits 2. The default is deliberately larger than the sender's
+   maximum RTO (60 s): a sender that has backed off to `rto_max` retransmits only every 60 s, and the
+   receiver must not give up on it. No run can hang.
 
 ## 3. Sequence numbers
 
@@ -179,11 +181,14 @@ RTO = clamp(SRTT + max(G, K·RTTVAR), rto_min, rto_max)
   was never retransmitted. The handshake is never sampled (section 2).
 * **Backoff.** On a timeout `RTO = min(2·RTO, rto_max)`; the next valid sample recomputes the RTO
   from SRTT and RTTVAR, removing the backoff.
-* **Optional `--backoff-reset 1`** (default 0 = pure RFC 6298 + Karn). With Karn's rule a GBN
+* **Backoff reset on progress (`--backoff-reset 1`, the default).** With Karn's rule a GBN
   sender under heavy loss can go a long time without a valid sample (after a timeout every
-  outstanding packet is a retransmission), so the backoff keeps doubling up to `rto_max`. With
-  the option, an ACK that advances `base` also cancels the backoff (RTO recomputed from the
-  current SRTT/RTTVAR). RTT sampling is unchanged. Every RTT sample is logged with SRTT, RTTVAR,
+  outstanding packet is a retransmission), so a pure RFC 6298 backoff keeps doubling up to
+  `rto_max` (GBN at 10 % loss: about 5 minutes instead of about 9 s). An ACK that advances `base`
+  proves that the path delivers again, so it also cancels the backoff: the RTO is recomputed from
+  the current SRTT and RTTVAR. RTT *sampling* is unchanged (still Karn). Consecutive timeouts of the
+  same packet still double the RTO. `--backoff-reset 0` gives the pure RFC 6298 behaviour; those
+  runs are kept in `runs/alt_pure_rfc6298/`. Every RTT sample is logged with SRTT, RTTVAR,
   the unclamped and the clamped RTO.
 
 ## 6. Impairment emulator model
@@ -241,14 +246,13 @@ reproduce the same impairments even when retransmission timing shifts slightly.
 * The reorder hold is bounded by `reorder_hold_max_ms`, so a held packet at the very end of a
   burst is released after that time instead of "after the next packet".
 * Link time counts UDP payload bytes only (no IP/UDP/Ethernet overhead).
-* Pure RFC 6298 + Karn backoff (default) makes GBN very slow under high loss (the RTO climbs to
-  `rto_max` when no valid samples arrive); see `--backoff-reset`.
+* With `--backoff-reset 0` (pure RFC 6298 + Karn), GBN is very slow under high loss: the RTO climbs to
+  `rto_max` when no valid samples arrive.
 * With a large SR window (e.g. W = 32 at the baseline) the first window's RTT ramps up through
   queueing faster than SRTT follows it, so a few spurious timeouts happen early in the transfer.
-* The receiver's `--idle-timeout-ms` (default 60 s) equals the sender's `--rto-max` (default 60 s).
-  When a sender has backed off to `rto_max`, the gap between its retransmissions reaches 60 s and the
-  receiver can give up first (seen in Experiment 5, GBN k = 4, W = 1: 16 consecutive lost ACKs).
-  Choose `idle-timeout > rto_max` (e.g. 150 s) when such long outages are expected.
+* The receiver's idle timeout must stay above the sender's `--rto-max`. With both at 60 s (our first
+  defaults) the receiver gave up on a correctly backed-off sender in Experiment 5 (GBN k = 4, W = 1,
+  16 consecutive lost ACKs); hence the 150 s default.
 * Exceeding the window limits of section 3.1 is allowed on purpose and can corrupt the file.
 * The C code is written against POSIX (`pselect`, `clock_gettime`, `getopt_long`) and targets
   Linux; it also builds on macOS for development.

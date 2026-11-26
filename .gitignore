@@ -1,6 +1,23 @@
+# build output
 bin/
+*.o
+*.tmp
+
+# scratch / playground runs (official runs in runs/exp*/ and runs/alt_*/ are committed)
 runs/dev/
 runs/helper/
 *.stderr
+
+# python
 __pycache__/
+*.pyc
+.venv/
+
+# editors / OS
 .DS_Store
+.vscode/
+.idea/
+*.swp
+
+# duplicate of docs/assignment.pdf
+/BLG337E_Project_1.pdf

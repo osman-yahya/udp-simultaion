@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliable Data Transfer over UDP — the problem, our approach, the results</title>
+<style>
+:root{
+  --bg:#fbfaf7; --paper:#ffffff; --ink:#1d232b; --mute:#5d6875; --faint:#8a95a3; --line:#e3e0d8; --code:#f3f1ec;
+  --data:#2f6fd6; --ack:#1f9d55; --lost:#d1453b; --retx:#c98a0c; --buf:#8a5cd6; --acc:#2f6fd6;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0f1318;--paper:#151a21;--ink:#e4e8ee;--mute:#9aa6b4;--faint:#6f7b89;--line:#27303b;--code:#1b222b;
+        --data:#6aa6ff;--ack:#4cc38a;--lost:#ff6b61;--retx:#f0b43c;--buf:#b392f0;--acc:#6aa6ff}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 var(--serif)}
+.wrap{display:grid;grid-template-columns:250px minmax(0,780px);gap:56px;max-width:1140px;margin:0 auto;padding:0 28px}
+@media(max-width:1000px){.wrap{grid-template-columns:1fr}.toc{display:none}}
+.toc{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:40px 0;font:14px/1.5 var(--sans)}
+.toc b{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:10px}
+.toc a{display:block;color:var(--mute);text-decoration:none;padding:3px 0 3px 12px;border-left:2px solid transparent}
+.toc a.sub{padding-left:24px;font-size:13px}
+.toc a:hover,.toc a.on{color:var(--ink);border-left-color:var(--acc)}
+main{padding:56px 0 100px}
+header.title{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:12px}
+.kicker{font:600 13px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+h1{font:700 clamp(32px,4.4vw,46px)/1.12 var(--sans);letter-spacing:-.02em;margin:10px 0 14px}
+.sub{font-size:20px;color:var(--mute);margin:0}
+.meta{font:14px var(--sans);color:var(--faint);margin-top:16px}
+h2{font:700 27px/1.25 var(--sans);letter-spacing:-.01em;margin:64px 0 8px;padding-top:12px}
+h2 .n{color:var(--faint);font-weight:500;margin-right:10px}
+h3{font:650 19px/1.35 var(--sans);margin:34px 0 4px}
+p{margin:12px 0}
+a{color:var(--acc)}
+code{font:0.86em var(--mono);background:var(--code);padding:1px 5px;border-radius:4px}
+pre,.eq{font:14px/1.65 var(--mono);background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 18px;overflow-x:auto;margin:16px 0}
+.eq{font-size:13.5px;white-space:pre-wrap}
+.eq .c{color:var(--faint)}
+ul,ol{padding-left:22px} li{margin:5px 0}
+table{border-collapse:collapse;width:100%;font:14.5px/1.45 var(--sans);margin:16px 0}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table{display:block;overflow-x:auto}
+td:first-child{white-space:nowrap}
+table#t3,table#t1,table#t4{font-size:13.5px}
+@media print{.toc{display:none}.wrap{display:block}figure,.box,table{break-inside:avoid}}
+.good{color:var(--ack);font-weight:600}.bad{color:var(--lost);font-weight:600}
+figure{margin:26px 0;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px}
+figure svg{display:block;width:100%;height:auto;font-family:var(--sans)}
+figcaption{font:14px/1.5 var(--sans);color:var(--mute);margin-top:10px}
+figcaption b{color:var(--ink)}
+.box{border-radius:12px;padding:14px 18px;margin:20px 0;font:15.5px/1.6 var(--sans);border:1px solid var(--line);background:var(--paper)}
+.box .t{font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:4px}
+.box.decision{border-left:4px solid var(--acc)} .box.decision .t{color:var(--acc)}
+.box.finding{border-left:4px solid var(--retx)} .box.finding .t{color:var(--retx)}
+.box.open{border-left:4px solid var(--lost)} .box.open .t{color:var(--lost)}
+.box.tldr{border-left:4px solid var(--ack)} .box.tldr .t{color:var(--ack)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
+@media(max-width:700px){.kpis{grid-template-columns:1fr 1fr}}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-family:var(--sans)}
+.kpi b{display:block;font:700 24px var(--mono)}
+.kpi span{font-size:12.5px;color:var(--mute)}
+.reveal{opacity:0;transform:translateY(14px);transition:opacity .7s ease,transform .7s ease}
+.reveal.vis{opacity:1;transform:none}
+svg .lbl{fill:var(--mute);font-size:12px}
+svg .ink{fill:var(--ink)}
+svg .ln{stroke:var(--line)}
+svg .axis{stroke:var(--faint);stroke-width:1.2}
+.flow{stroke-dasharray:var(--len);stroke-dashoffset:var(--len)}
+.vis .flow{animation:draw 1.4s ease forwards;animation-delay:var(--d,0s)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.pop{opacity:0}.vis .pop{animation:pop .4s ease forwards;animation-delay:var(--d,0s)}
+@keyframes pop{to{opacity:1}}
+footer{font:13px var(--sans);color:var(--faint);border-top:1px solid var(--line);margin-top:60px;padding-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" id="toc"><b>Contents</b></nav>
+<main>
+
+<header class="title">
+  <div class="kicker">BLG 337E · Principles of Computer Communications · Project 1</div>
+  <h1>Reliable Data Transfer over UDP</h1>
+  <p class="sub">The problem, the theory behind it, how we built it, and what the measurements say.</p>
+  <div class="meta">Companion to the source code, <code>docs/PROTOCOL.md</code> (specification) and <code>docs/explainer.html</code> (interactive animations).</div>
+</header>
+
+<div class="box tldr"><span class="t">In one paragraph</span>
+We built three C programs — a <b>sender</b>, a <b>receiver</b> and an <b>impairment emulator</b> — that talk only through UDP
+datagrams on 127.0.0.1. On top of UDP's "best effort" the sender and receiver implement <b>Stop-and-Wait, Go-Back-N and
+Selective Repeat</b>, with our own CRC-32, sequence numbers counted modulo 2<sup>k</sup>, and an adaptive RFC 6298
+retransmission timer. The emulator reproduces a 1 Mbit/s, 20 ms link and can lose, corrupt, duplicate, reorder and delay
+packets — deterministically from a seed. Every program only <i>logs</i>; Python scripts compute every metric from the logs
+afterwards. On the ideal network the measurements match the textbook formulas within about 1–2 %, every transfer under
+impairments arrives bit-for-bit intact, and windows one larger than the theoretical limit fail exactly as predicted.
+</div>
+<div class="kpis" id="kpis"></div>
+
+<!-- ======================================================= 1 -->
+<h2 id="problem"><span class="n">1</span>The problem</h2>
+<p>UDP hands a datagram to IP and forgets about it. Nothing guarantees that it arrives, that it arrives once, that it
+arrives in order, or that its bytes are the bytes that were sent. UDP's 16-bit checksum catches some bit errors on the wire,
+but it is weak, optional in IPv4, and — in this project — useless, because our emulator corrupts packets <i>above</i> UDP,
+after the checksum has been verified.</p>
+<figure class="reveal">
+<svg viewBox="0 0 760 190" id="figWrong"></svg>
+<figcaption><b>Figure 1.</b> The five things that can happen to a datagram on its way, and that our emulator can make happen on
+purpose. A reliable protocol must deliver the file intact in every case.</figcaption>
+</figure>
+<p>The assignment asks for a file-transfer protocol that turns this into a reliable byte stream: the sender splits a file
+(about 256 KiB) into packets of at most 1024 bytes, the receiver must reconstruct exactly the same file, and the whole thing
+must survive a link that misbehaves in controlled ways. The constraints shaped every design decision:</p>
+<ul>
+  <li><b>Three separate C programs</b> (POSIX API, standard C library only, no threads needed), all on the loopback
+      interface. The sender and receiver never talk directly; every datagram crosses the emulator.</li>
+  <li><b>Binary packet format</b> with fixed-size fields: type, one number field, payload length and a <b>CRC-32 we implement
+      ourselves</b> (no zlib), covering header and payload.</li>
+  <li>Sequence numbers counted <b>modulo 2<sup>k</sup></b>, with k chosen at run time (3 ≤ k ≤ 8).</li>
+  <li><b>No fixed timeout</b>: the retransmission timeout (RTO) must be estimated from RTT samples.</li>
+  <li>An emulator that is <b>reproducible</b>: the same scenario and seed must give the same run.</li>
+  <li>All metrics computed <b>from the event logs</b> (microsecond timestamps), and five experiments whose results must be
+      explained with mathematical derivations, not intuition.</li>
+</ul>
+
+<!-- ======================================================= 2 -->
+<h2 id="theory"><span class="n">2</span>Background: what reliability is made of</h2>
+<p>Every reliable transport — from the textbook rdt 3.0 to TCP — is assembled from the same four pieces. Our protocols are
+no exception, so it is worth naming them before looking at code.</p>
+<table>
+<tr><th>Problem</th><th>Mechanism</th><th>In our implementation</th></tr>
+<tr><td>bits flipped</td><td>error-detecting code; drop bad packets</td><td>CRC-32 (IEEE 802.3) over header + payload; a corrupted packet is never acknowledged</td></tr>
+<tr><td>packet or ACK lost</td><td>timer + retransmission</td><td>adaptive RTO (RFC 6298), exponential backoff</td></tr>
+<tr><td>duplicates, old copies</td><td>sequence numbers</td><td><code>num</code> field, counted mod 2<sup>k</sup>; receiver re-ACKs and drops duplicates</td></tr>
+<tr><td>receiver needs feedback</td><td>acknowledgments</td><td>individual ACKs (SW, SR) or cumulative ACKs (GBN)</td></tr>
+</table>
+
+<h3 id="crc">2.1 Error detection with CRC-32</h3>
+<p>A CRC treats the packet as a long binary polynomial and appends the remainder of dividing it by a fixed generator
+polynomial. The receiver repeats the division; any non-zero difference means the packet changed. CRC-32 (generator
+<code>0x04C11DB7</code>, implemented in its reflected form <code>0xEDB88320</code>) detects every single-bit error, every
+burst of up to 32 bits, and misses a random corruption only with probability about 2<sup>−32</sup>. Because our emulator
+flips exactly one bit, every corruption is caught — our unit tests flip each of the 8 272 bits of a full packet one by one
+and check that all of them are rejected.</p>
+
+<h3 id="sw">2.2 Stop-and-Wait and why it is slow</h3>
+<p>The simplest reliable protocol sends one packet and waits for its ACK. On our baseline link the cost of that waiting is
+easy to compute. A full DATA datagram is 1034 bytes (10-byte header + 1024 payload), an ACK is 10 bytes:</p>
+<div class="eq">L/R = 1034·8 bit / 1 Mbit/s = <b>8.272 ms</b>   <span class="c">(time to put one DATA packet on the link)</span>
+RTT₀ = 8.272 + 20 + 0.080 + 20 = <b>48.35 ms</b>   <span class="c">(DATA tx + prop. + ACK tx + prop.)</span>
+U<sub>SW</sub> = (L/R) / RTT₀ = 8.272 / 48.35 = <b>17.1 %</b>
+T<sub>SW</sub> = N · RTT₀ = 256 · 48.35 ms = <b>12.38 s</b></div>
+<p>For 83 % of the time the link is idle, waiting for an acknowledgment to travel back.</p>
+
+<h3 id="pipe">2.3 Pipelining, the bandwidth-delay product, GBN and SR</h3>
+<p>The cure is to keep up to W packets "in flight". The link stays busy if a full window takes at least one round trip to
+transmit, i.e. W·L/R ≥ RTT₀. The smallest such window is the bandwidth-delay product expressed in packets:</p>
+<div class="eq">W* = ⌈RTT₀ / (L/R)⌉ = ⌈48.35 / 8.272⌉ = ⌈5.85⌉ = <b>6</b>
+U(W) = min(1, W · (L/R) / RTT₀)</div>
+<figure class="reveal">
+<svg viewBox="0 0 760 330" id="figPipe"></svg>
+<figcaption><b>Figure 2.</b> Space–time diagrams on the baseline link (to scale). Left: Stop-and-Wait sends one packet per
+round trip. Right: with W = 6 the sender keeps transmitting while ACKs are on their way back, and the link never goes idle.</figcaption>
+</figure>
+<p>Pipelining raises a new question: what happens when one packet in the middle of a window is lost? The two classic answers are:</p>
+<ul>
+  <li><b>Go-Back-N (GBN)</b> — the receiver accepts only the next in-order packet and discards everything else; ACKs are
+      cumulative ("I have everything up to n"). One timer covers the oldest unacknowledged packet; when it expires the sender
+      retransmits the <i>whole</i> outstanding window. Simple receiver, expensive losses.</li>
+  <li><b>Selective Repeat (SR)</b> — the receiver buffers out-of-order packets inside its own window and acknowledges each
+      packet individually. Each packet has its own timer and only the lost one is retransmitted. Cheaper losses, more state.</li>
+</ul>
+<p>Stop-and-Wait is simply either of them with W = 1 — in our code SW literally <i>is</i> the SR code path with the window
+forced to one.</p>
+
+<h3 id="limits">2.4 Finite sequence numbers and the window limit</h3>
+<p>With k bits the sequence numbers repeat every M = 2<sup>k</sup> packets. Consider the worst case: the receiver has received
+a whole window <code>[b, b+W)</code> and moved on, but every ACK was lost. The sender times out and retransmits the old
+packets. The receiver must recognise them as old:</p>
+<ul>
+  <li><b>GBN</b>: the receiver now accepts only number <code>(b+W) mod M</code>. The old numbers
+      <code>b … b+W−1</code> avoid it as long as <b>W ≤ M − 1 = 2<sup>k</sup> − 1</b>.</li>
+  <li><b>SR</b>: the receiver now accepts the whole range <code>[b+W, b+2W)</code>. Old and new windows together are 2W
+      consecutive integers, which stay distinct modulo M only if <b>W ≤ M/2 = 2<sup>k−1</sup></b>.</li>
+</ul>
+<p>Exceed the limit by one and an old retransmission is silently accepted as new data. Experiment 5 does exactly that.</p>
+
+<h3 id="rtt">2.5 Choosing the timeout</h3>
+<p>A timeout that is too short retransmits packets that were merely late ("spurious" retransmissions, wasted capacity); one that
+is too long leaves the link idle after a real loss. The round-trip time is not constant: it grows with queueing and jitter.
+RFC 6298 therefore tracks a smoothed RTT and its variation, and sets the timeout a few deviations above the mean:</p>
+<div class="eq">first sample R:  SRTT = R,  RTTVAR = R/2
+RTTVAR ← (1−β)·RTTVAR + β·|SRTT − R|      β = 1/4
+SRTT   ← (1−α)·SRTT + α·R                 α = 1/8
+RTO    = SRTT + max(G, K·RTTVAR)           K = 4
+<span class="c">on timeout: RTO ← 2·RTO (exponential backoff), until the next valid sample</span></div>
+<p><b>Karn's rule</b> adds one subtlety: if a packet was retransmitted, its ACK is ambiguous (it may belong to either copy), so
+no RTT sample may be taken from it.</p>
+
+<!-- ======================================================= 3 -->
+<h2 id="approach"><span class="n">3</span>Our approach</h2>
+<p>Before writing code we fixed a handful of principles; most later decisions follow from them.</p>
+<ol>
+  <li><b>Textbook protocols, nothing hidden.</b> No absolute sequence number, epoch or SACK bitmap travels in the packets,
+      and the window is not clamped to the safe limit (only a warning is printed). Otherwise Experiment 5 could not fail the
+      way the theory says it should.</li>
+  <li><b>Absolute inside, modular on the wire.</b> Inside both programs every counter is an ordinary 32-bit integer
+      0, 1, 2, …; only at the packet boundary is it reduced to <code>abs mod 2<sup>k</sup></code>. All modular reasoning lives in
+      one helper, so the mapping rules are explicit and unit-testable.</li>
+  <li><b>Single-threaded event loops.</b> Each program is one <code>pselect()</code> loop whose timeout is the next deadline.
+      No threads, no races, and timer behaviour that can be reasoned about.</li>
+  <li><b>Programs log, scripts measure.</b> The C programs never compute metrics. They write one line per event with a
+      microsecond <code>CLOCK_MONOTONIC</code> timestamp; Python computes everything afterwards. A metric definition can change
+      without re-running anything.</li>
+  <li><b>Determinism.</b> Every random decision in the emulator comes from a seeded generator, arranged so that the same
+      scenario and seed reproduce the same impairments even when timing shifts slightly.</li>
+  <li><b>Nothing may hang.</b> Every program terminates on its own: retry limits, idle timeouts, lingering with a deadline,
+      and watchdogs in the scripts.</li>
+</ol>
+
+<h3 id="arch">3.1 Architecture</h3>
+<figure class="reveal">
+<svg viewBox="0 0 760 210" id="figArch"></svg>
+<figcaption><b>Figure 3.</b> The three processes and their sockets. The sender only knows the emulator's socket A; the
+receiver replies to the source of the DATA it received, which is the emulator's socket B, so it never learns the sender's
+address. Each direction of the emulated link has its own rate, queue, delay and impairments.</figcaption>
+</figure>
+
+<h3 id="packet">3.2 Packet format</h3>
+<figure class="reveal">
+<svg viewBox="0 0 760 120" id="figHdr"></svg>
+<figcaption><b>Figure 4.</b> The 10-byte header, network byte order. Packets are serialized field by field into a byte buffer;
+a C struct is never sent directly (padding and endianness would make that unreliable).</figcaption>
+</figure>
+<p>Beyond the mandatory fields we added two things, and each has a specific reason:</p>
+<div class="box decision"><span class="t">Decision · the RETX flag</span>
+The sender sets bit 0 of <code>flags</code> on retransmitted DATA. The protocols ignore it completely; it exists only so the
+emulator's log can tell first transmissions from retransmissions, which the link-utilization metric ("time spent transmitting
+<i>new</i> data") needs.</div>
+<div class="box decision"><span class="t">Decision · START / START_ACK handshake</span>
+The receiver has to know when the transfer is complete, but the last sequence number cannot tell it: numbers wrap (256 packets,
+128 numbers at k = 7). So the sender first sends a START packet carrying the file size — plus its protocol, k, W and payload
+size, so that a misconfigured pair fails loudly (<code>CONFIG_MISMATCH</code>) instead of silently corrupting the file. START is
+protected by its own timer and acknowledged by START_ACK.</div>
+<p>On receipt every datagram is checked in a fixed order — size ≥ 10, <code>len == size − 10</code>, CRC, known type and
+<code>num &lt; 2<sup>k</sup></code>. Anything that fails is dropped silently and logged; <b>a corrupted packet is never
+acknowledged</b>, so recovery is always the sender's timer.</p>
+
+<h3 id="life">3.3 Connection lifecycle</h3>
+<ol>
+  <li><b>Handshake.</b> START is retransmitted with backoff until START_ACK arrives. The receiver answers <i>every</i> START,
+      including late duplicates.</li>
+  <li><b>No RTT sample from the handshake.</b> With a large window the first data packets queue behind each other in the
+      emulator and their RTT grows to ≈ W·8.27 ms. An RTO seeded from the tiny handshake RTT would fire too early, so the first
+      window starts from <code>rto_init</code> = 1 s.</li>
+  <li><b>Data phase</b> with the selected ARQ. Completion time is measured from the first DATA to the ACK that completes the
+      transfer; the handshake is not counted.</li>
+  <li><b>Lingering receiver.</b> After writing the file the receiver keeps answering for a while (like TCP's TIME_WAIT): if the
+      very last ACK is lost, the sender will retransmit and must still get an answer.</li>
+  <li><b>Failure paths.</b> The sender gives up after 50 consecutive timeouts of one packet; the receiver gives up after
+      150 s without any datagram — deliberately longer than the sender's 60 s maximum RTO, so it never abandons a sender that
+      is still backing off — and writes what it has. Exit codes: 0 success, 1 configuration error, 2 transfer failed.</li>
+</ol>
+
+<h3 id="rules">3.4 Sequence-number rules</h3>
+<p>With <code>fwd(a, b) = (a − b) mod M</code> as the forward distance from b to a, the four protocol ends follow exactly the
+textbook rules:</p>
+<table>
+<tr><th>Where</th><th>Rule</th></tr>
+<tr><td>SR sender, ACK a</td><td><code>off = fwd(a, base)</code>; if <code>off &lt; nextseq − base</code>, packet <code>base+off</code> is acknowledged, otherwise the ACK is old and ignored.</td></tr>
+<tr><td>GBN sender, ACK a</td><td>same <code>off</code>; if valid, everything up to <code>base+off</code> is acknowledged (cumulative) and <code>base</code> jumps to <code>base+off+1</code>.</td></tr>
+<tr><td>SR receiver, DATA s</td><td><b>first</b> check the current window: <code>fwd(s, rcv_base) &lt; W</code> → buffer if new, ACK s. Otherwise, if s lies within W behind <code>rcv_base</code>, it is an old duplicate → re-ACK, drop. Otherwise ignore.</td></tr>
+<tr><td>GBN receiver, DATA s</td><td>if <code>s == expected mod M</code> → deliver, ACK it; otherwise discard and re-ACK the last in-order packet.</td></tr>
+</table>
+<p>The order in the SR receiver matters only when the window is too large: checking the current window first reproduces the
+textbook failure (an old copy accepted as new) instead of a stall. Received payloads go straight to offset
+<code>abs · 1024</code> of a buffer of the announced file size, so a mis-sequenced packet lands in the wrong place and changes
+the file's SHA-256 — failures are visible, never silent hangs.</p>
+
+<h3 id="timer">3.5 The retransmission timer</h3>
+<table>
+<tr><th>Parameter</th><th class="r">Value</th><th>Why</th></tr>
+<tr><td>α, β, K, G</td><td class="r">1/8, 1/4, 4, 1 µs</td><td>RFC 6298 values; G is our clock granularity</td></tr>
+<tr><td>initial RTO</td><td class="r">1 s</td><td>RFC 6298 §2.1; also covers the queue build-up of the first window</td></tr>
+<tr><td>minimum RTO</td><td class="r">200 ms</td><td>RFC 6298 suggests 1 s, but with a 48 ms RTT that floor would dominate and hide the estimator. 200 ms is Linux TCP's minimum.</td></tr>
+<tr><td>maximum RTO</td><td class="r">60 s</td><td>RFC 6298 §2.5</td></tr>
+</table>
+<ul>
+  <li><b>Karn's rule</b> for each protocol: SR samples the acknowledged packet if it was never retransmitted; GBN samples the
+      newest packet covered by the cumulative ACK, under the same condition.</li>
+  <li><b>Backoff policy.</b> On a timeout the RTO doubles. SR has one timer per packet, and a burst of W timers often expires
+      together; doubling for each would multiply the RTO by 2<sup>W</sup>. So SR backs off only when the expiring packet is the
+      window base. GBN backs off once per timeout event.</li>
+  <li><b>Backoff ends on progress</b> (<code>--backoff-reset 1</code>, our default). Pure RFC 6298 keeps the doubled RTO until the
+      next valid RTT sample. In Go-Back-N that can take very long, because after a timeout every packet in flight is a
+      retransmission and Karn's rule forbids sampling it (section 5.2). We therefore also cancel the backoff when an ACK moves the
+      window: the path demonstrably delivers again, so the RTO is recomputed from SRTT and RTTVAR. Sampling itself is unchanged,
+      and repeated timeouts of the <i>same</i> packet still double the RTO. <code>--backoff-reset 0</code> restores the pure RFC
+      behaviour; every experiment was also run that way (<code>runs/alt_pure_rfc6298/</code>).</li>
+</ul>
+
+<h3 id="emu">3.6 The impairment emulator</h3>
+<p>The emulator is half of the project: if it is wrong, every measurement is wrong. Each datagram passes the same stages, in
+this order, separately for each direction:</p>
+<figure class="reveal">
+<svg viewBox="0 0 760 170" id="figEmu"></svg>
+<figcaption><b>Figure 5.</b> Emulator pipeline. A matching per-packet rule (for example <code>rule drop data idx=12</code> or
+<code>rule delay ack seq=30 ms=200</code>) replaces the four random stages for that packet.</figcaption>
+</figure>
+<div class="eq">tx_start   = max(arrival, last_tx_end)         <span class="c">FIFO</span>
+tx_end     = tx_start + L·8/R                    <span class="c">L = header + payload bytes</span>
+deliver_at = tx_end + delay + U(−j, +j)
+deliver_at = max(deliver_at, last_deliver_at)    <span class="c">jitter never reorders</span>
+deliver_at += rule_extra_delay                   <span class="c">"delayed old packets"</span></div>
+<ul>
+  <li><b>Times are computed, not observed.</b> Delivery times are derived from arrival times and kept in a min-heap, so if the
+      process wakes up late once, the error does not accumulate into later packets.</li>
+  <li><b>Counter-based randomness.</b> For the i-th datagram of direction d, a fresh generator is seeded with
+      <code>splitmix64(seed ⊕ (d ≪ 56) ⊕ i)</code> and all six decisions (loss, corruption, which bit, duplication, reordering,
+      jitter) are drawn in a fixed order — even when unused. The decision for packet i therefore never depends on what earlier
+      packets consumed. A naive single stream would desynchronise as soon as one retransmission timed differently.</li>
+  <li><b>Reordering</b> holds a packet until the next packet of the same direction has passed, and releases it right behind it.
+      If nothing follows within 100 ms the held packet is released anyway, otherwise the last packet of a burst could wait forever.</li>
+  <li><b>Queue capacity</b> is 128 packets per direction; a packet occupies the queue from arrival until its transmission ends,
+      and is tail-dropped when the queue is full.</li>
+</ul>
+
+<h3 id="measure">3.7 Measurement</h3>
+<p>All three programs write the same CSV-like line, <code>t_us,prog,event,dir,type,seq,abs,plen,bytes,info</code>, with a
+<code>CLOCK_MONOTONIC</code> timestamp that is shared by all processes on the machine, so the three logs can be merged on a
+single time axis. The metrics are defined exactly as the scripts compute them:</p>
+<table>
+<tr><th>Metric</th><th>Definition</th></tr>
+<tr><td>completion time</td><td>first sender <code>ACK_RECV</code> with <code>base == total</code> − first <code>SEND</code></td></tr>
+<tr><td>goodput</td><td>file bytes × 8 / completion time</td></tr>
+<tr><td>retransmission overhead</td><td>Σ bytes of RETX / Σ bytes of (SEND + RETX), DATA only</td></tr>
+<tr><td>link utilization</td><td>Σ (tx_end − tx_start) of first-transmission DATA in the forward direction / completion time</td></tr>
+<tr><td>integrity</td><td>SHA-256(original) == SHA-256(received)</td></tr>
+<tr><td>RTT, RTO</td><td>every sample with SRTT, RTTVAR and the RTO in force, plus every timeout (<code>rtt.csv</code>)</td></tr>
+<tr><td>spurious retransmissions</td><td>retransmissions of a packet the receiver had already accepted</td></tr>
+</table>
+
+<h3 id="tooling">3.8 Tooling around the programs</h3>
+<ul>
+  <li><code>scripts/run_one.sh</code> — one complete run: starts receiver and emulator, runs the sender under a watchdog, stops
+      everything, compares hashes and computes metrics into a run directory that records the exact command lines and the
+      effective scenario.</li>
+  <li><code>experiments/exp1.sh … exp5.sh</code> and <code>scripts/run_all.sh</code> — exactly the assignment's runs with
+      recorded seeds; <code>analysis/aggregate.py</code> turns them into one CSV per experiment.</li>
+  <li><code>helper/</code> — a playground for demos: <code>helper/try.sh gbn 8 loss=0.1 timeline</code> runs a scenario and
+      prints a readable summary and a merged sender/emulator/receiver timeline.</li>
+</ul>
+
+<!-- ======================================================= 4 -->
+<h2 id="verify"><span class="n">4</span>How we know it works</h2>
+<ul>
+  <li><b>Unit tests</b> (585 551 checks): CRC-32 reference values; packet round trips; every single-bit flip of a 1034-byte
+      packet rejected; every mapping rule swept across several wraparounds for k = 3, 4, 7, 8; the aliasing cases of
+      Experiment 5; RFC 6298 arithmetic checked by hand; PRNG reproducibility.</li>
+  <li><b>End-to-end tests</b> (18): all three protocols under loss, corruption, duplication, reordering, jitter, rules, odd
+      payload sizes, a partial last packet and an empty file; identical emulator decisions for identical seeds; the
+      sequence-number failure and its absence one window size lower; configuration mismatch; bad arguments.</li>
+  <li><b>Linux build</b>: compiled with <code>gcc -std=c11 -Wall -Wextra -Werror -pedantic</code> on Debian (gcc 14) and on macOS
+      (clang), tests passing on both.</li>
+  <li><b>Theory checks</b>: before trusting any experiment we compared the ideal-network runs against the formulas of
+      section 2 and refused to move on until they agreed (section 5.1).</li>
+</ul>
+
+<!-- ======================================================= 5 -->
+<h2 id="results"><span class="n">5</span>Experiments and results</h2>
+<p>All runs use the baseline of the assignment unless stated otherwise: a 262 144-byte test file (exactly 256 full packets,
+generated deterministically), 1024-byte payload, 1 Mbit/s and 20 ms in each direction, a 128-packet queue, k = 7 and W = 16.
+Probabilistic runs use seed 1, so each is one <i>realisation</i>; where randomness matters we therefore compare the model
+with the losses that actually happened in that run (read from the emulator log), not only with their expected value.
+All runs use our default timer settings (backoff cancelled on progress, 150 s receiver idle timeout); the same experiments
+with the pure RFC 6298 settings are in <code>runs/alt_pure_rfc6298/</code> and are shown where the difference matters.
+All numbers below are rendered directly from the run summaries in <code>runs/</code>.</p>
+
+<h3 id="exp1">5.1 Experiment 1 — window size on an ideal network</h3>
+<p>Without impairments the transfer is limited either by the window or by the link. If a whole window is transmitted before the
+first ACK can return (W·L/R &lt; RTT₀) the sender spends each round trip waiting; otherwise the link never idles and only
+the serialization of all 256 packets plus one final round trip remains:</p>
+<div class="eq">window-limited (W·L/R &lt; RTT₀):  T(W) = (⌈N/W⌉ − 1)·RTT₀ + ((N−1) mod W)·L/R + RTT₀
+link-limited   (W ≥ W* = 6):     T    = (N − 1)·L/R + RTT₀ = 255·8.272 + 48.35 = 2.158 s
+utilization:                     U    = N·(L/R) / T
+steady-state RTT (Little's law): RTT  ≈ max(RTT₀, W·L/R)
+<span class="c">  (W packets in flight, one leaves the bottleneck every L/R)</span></div>
+<table id="t1"></table>
+<figure class="reveal"><svg viewBox="0 0 760 300" id="c1"></svg>
+<figcaption><b>Figure 6.</b> Completion time against window size (W doubles at each step). Bars: measured; line: the formula above.
+The knee sits exactly at the bandwidth-delay product, W* = 6.</figcaption></figure>
+<p>The measurements follow the formulas to within about one percent. The small constant excess (measured RTT ≈
+<span data-v="exp1/sw_w1|rtt|ms"></span> instead of 48.35 ms) is the cost of four process hops per round trip — system calls,
+logging and scheduling — roughly 0.1 ms per traversal. The mean RTT grows with W as Little's law predicts (a little below W·L/R, because the mean
+also contains the first round trips, before the queue has filled): beyond W* the extra packets only wait in the emulator queue.
+More window does not add throughput, it adds delay.</p>
+<div class="box finding"><span class="t">Finding · spurious timeouts with a large SR window</span>
+SR with W = 32 took <span data-v="exp1/sr_w32|T|s"></span> instead of 2.158 s and retransmitted
+<span data-v="exp1/sr_w32|retx|int"></span> packets that were never lost. The RTO is computed from the first samples (48 ms → clamped
+to 200 ms) while the RTT of later packets ramps up to ≈ 32 × 8.27 = 265 ms as the queue fills, faster than SRTT can follow.
+Each unnecessary copy occupies the bottleneck for L/R, so the predicted delay is
+<span data-v="exp1/sr_w32|retx|int"></span> × 8.272 ms = <span id="w32pred"></span>, against a measured
+<span id="w32meas"></span>. Go-Back-N with the same window had no timeouts at all: its single timer restarts whenever an ACK
+advances the base, so its deadline is measured from the latest progress, whereas SR's per-packet deadlines are measured from
+each packet's own send time.</div>
+<figure class="reveal"><svg viewBox="0 0 760 270" id="r1"></svg>
+<figcaption><b>Figure 7.</b> SR, W = 32, ideal network: RTT samples (dots), SRTT and the RTO in force; red lines mark timeouts.
+The RTO starts too low for the queue that the first window builds.</figcaption></figure>
+
+<h3 id="exp2">5.2 Experiment 2 — packet loss</h3>
+<p>With a per-transmission loss probability p, each packet needs a geometric number of transmissions, so the expected number of
+losses (= retransmissions caused by loss) for N packets is <code>N·p/(1−p)</code>: 13.5 at 5 % and 28.4 at 10 %. How expensive each
+loss is depends entirely on the protocol:</p>
+<div class="eq"><span class="c">Stop-and-Wait: a loss costs one timeout; nothing else is in flight</span>
+  T ≈ N·RTT₀ + Σ RTO(at each timeout)
+<span class="c">Selective Repeat: only the lost packet is resent</span>
+  retx = losses,   overhead = retx / (N + retx) → p
+<span class="c">Go-Back-N: every timeout resends the whole outstanding window</span>
+  retx ≈ timeouts · W</div>
+<table id="t2"></table>
+<p>For Stop-and-Wait the model column uses the RTO that was actually in force at each timeout (200 ms normally, 400/800 ms when
+the same packet was lost again: the backoff only ends when the window moves on) and matches the measurement
+within a few percent. Selective Repeat retransmits exactly the lost packets — retransmissions equal the emulator's drop count —
+and its overhead equals the realised loss rate. Go-Back-N resends about W = 16 packets per timeout, so its overhead is several
+times higher for the same loss.</p>
+<div class="box finding"><span class="t">Finding · Go-Back-N and Karn's rule under heavy loss — why our default timer differs</span>
+With the pure RFC 6298 timer, GBN at 10 % loss needed <span data-v="alt/exp2/gbn_loss0.10_s1|T|s"></span>
+(<span data-v="alt/exp2/gbn_loss0.10_s1|ok|ok"></span>). After a timeout GBN resends the whole window, so <i>every</i> outstanding
+packet is a retransmission and Karn's rule forbids sampling any of them. The probability that a window of 16 gets through intact is
+0.9<sup>16</sup> ≈ 18.5 %, so several timeouts in a row are common, and with no valid sample in between the RTO keeps doubling — up
+to the 60 s ceiling (Figure 8). This is correct RFC 6298 behaviour, but it dominates the result and hides the protocol's real cost.
+With our default (the backoff is cancelled as soon as an ACK moves the window) the same experiment takes
+<span data-v="exp2/gbn_loss0.10_s1|T|s"></span>; the table below compares both timers.</div>
+<figure class="reveal"><svg viewBox="0 0 760 270" id="r2"></svg>
+<figcaption><b>Figure 8.</b> GBN at 10 % loss with the pure RFC 6298 timer (comparison run, logarithmic axis): the RTO (amber) climbs by doubling, because after
+each go-back no packet in flight is eligible for an RTT sample. Most of the transfer time is spent waiting for timers of 30–60 s.</figcaption></figure>
+<table id="t2b"></table>
+
+<h3 id="exp3">5.3 Experiment 3 — propagation delay</h3>
+<p>The propagation delay d sets RTT₀ = 2d + L/R + 0.08 ms and with it the bandwidth-delay product. Stop-and-Wait utilization
+falls as 1/RTT₀; a window keeps the link busy only while W·L/R ≥ RTT₀, i.e. W ≥ ⌈RTT₀/8.272 ms⌉: 6, 14, 26 and 50 packets for
+d = 20, 50, 100 and 200 ms. W = 16 is therefore enough up to 50 ms, and W = 64 is enough everywhere. The same formulas as in
+Experiment 1 apply with RTT₀(d):</p>
+<table id="t3"></table>
+<p>The measurements agree with the model. Two systematic effects explain the remaining differences. First, jitter is applied
+without reordering (<code>deliver = max(own time, previous delivery)</code>); inside a window packets are only 8.27 ms apart, less
+than the ±10 % jitter range, so the ordering rule often pushes deliveries later and the effective RTT is slightly above
+2d + L/R. Second, SR with W = 64 at short delays repeats Experiment 1's spurious-timeout effect even more strongly: the first window
+builds a 64-packet queue (RTT up to ≈ 0.55 s) while the RTO has already been lowered from the first small samples. At 200 ms the
+very first sample is already ≈ 0.41 s, the RTO starts high, and there are no spurious retransmissions.</p>
+<figure class="reveal"><svg viewBox="0 0 760 270" id="r3"></svg>
+<figcaption><b>Figure 9.</b> How the RTO tracks the RTT: Stop-and-Wait at 200 ms ± 20 ms. SRTT follows the jittery samples and
+the RTO stays a few RTTVARs above them; <span id="sw200to"></span></figcaption></figure>
+<figure class="reveal"><svg viewBox="0 0 760 270" id="r4"></svg>
+<figcaption><b>Figure 10.</b> SR, W = 64 at 20 ms: the RTT rises from 48 ms to more than 0.5 s as the first window fills the queue;
+the estimator catches up only after a burst of spurious timeouts.</figcaption></figure>
+<div class="box decision"><span class="t">Go-Back-N in Experiment 3 (not run, as the assignment specifies)</span>
+Without losses GBN and SR behave identically — in Experiment 1 their completion times are equal for every W ≤ 16 — and jitter
+here never reorders packets, so GBN's receiver would never discard anything. We therefore expect GBN with W = 16 and W = 64 to
+reproduce SR's completion times and utilization at every delay (W = 64 is within GBN's limit 2<sup>7</sup> − 1 = 127). The one
+difference is in timeouts: GBN's timer restarts on every ACK, so spurious timeouts would be rarer (as with W = 32 in Experiment 1),
+but each one would resend the whole window — up to 64 packets — instead of a single packet.</div>
+
+<h3 id="exp4">5.4 Experiment 4 — corruption, reordering, duplication, ACK loss</h3>
+<p>Every one of these twelve runs delivered a file whose SHA-256 equals the original's. The costs differ widely:</p>
+<table id="t4"></table>
+<ul>
+  <li><b>Corruption (5 %, both directions).</b> The CRC turns every corruption into a loss: a corrupted DATA packet is dropped
+      without an ACK, a corrupted ACK is dropped by the sender. SW and SR therefore pay one timeout per corrupted packet in either
+      direction. GBN pays for corrupted DATA with a whole window, but corrupted <i>ACKs</i> are almost free for it: the next
+      cumulative ACK covers the lost one.</li>
+  <li><b>Reordering (5 %).</b> SR buffers the out-of-order packet and loses nothing — the time equals the ideal run. GBN discards
+      the packet that overtook the held one <i>and every later packet</i>, because none of them is the expected one; without fast
+      retransmit only a timeout repairs it, and each costs a full window (with the pure RFC timer the accumulated backoff made this
+      cost more than a minute — see the table in 5.2). For Stop-and-Wait no
+      second packet is ever in flight to overtake the held one, so the emulator releases it after its 100 ms hold limit: reordering
+      degenerates into extra delay.</li>
+  <li><b>Duplication (5 %).</b> Duplicates are re-acknowledged and dropped by all three protocols; the only cost is the extra
+      transmission time of each copy on the link (≈ 8.27 ms per duplicated DATA packet). No retransmissions.</li>
+  <li><b>ACK loss (5 %).</b> SW and SR, with individual ACKs, must time out and resend a packet the receiver already has — these
+      are the "spurious" retransmissions in the table. GBN's cumulative ACKs make ACK loss invisible: a later ACK acknowledges
+      everything before it.</li>
+</ul>
+
+<h3 id="exp5">5.5 Experiment 5 — sequence-number limits</h3>
+<p>To provoke the worst case of section 2.4 deterministically, each scenario drops one block of consecutive ACKs, as wide as the
+first failing window, after the estimator has converged (ACK index 100 onwards, e.g. <code>rule drop ack idx=100-104</code> for SR
+with k = 3). Every packet of that window times out and is retransmitted while the receiver's window has already moved on. Under
+the <i>same</i> scenario we then run every window size from 1 to the failing one:</p>
+<figure class="reveal"><svg viewBox="0 0 760 210" id="c5"></svg>
+<figcaption><b>Figure 11.</b> Result of every Experiment 5 run (green: SHA-256 identical, red: different). The boundary is exactly
+where section 2.4 puts it: SR W ≤ 2<sup>k−1</sup>, GBN W ≤ 2<sup>k</sup> − 1. Each failing case was run twice; the two received files
+have identical hashes, so the failure is deterministic.</figcaption></figure>
+<p id="aliasText"></p>
+<figure class="reveal"><svg viewBox="0 0 760 250" id="f5"></svg>
+<figcaption><b>Figure 12.</b> What happened in the failing SR run (k = 3, W = 5), reconstructed from the logs. The ACKs of packets
+100–104 are lost; the receiver's window is already [105, 110). Retransmitted packets carry wire numbers 4, 5, 6, 7, 0 — and 4 and 5
+are also the wire numbers of packets 108 and 109, which lie inside the receiver's window.</figcaption></figure>
+<div class="box decision"><span class="t">Why the receiver's idle timeout is 150 s · GBN, k = 4, W = 1</span>
+Under the 16-ACK burst, GBN with W = 1 sees the same packet time out 16 times in a row, and the RTO doubles up to the 60 s maximum.
+In our first configuration the receiver's idle timeout was also 60 s, so the receiver abandoned the transfer just before the sender's
+next retransmission (comparison run: <span data-v="alt/exp5/gbn_k4_w1|ok|ok"></span>). The protocol logic was not at fault; the two
+timeouts were mis-matched. With the 150 s default this run completes intact in <span data-v="exp5/gbn_k4_w1|T|s"></span>, slow only
+because of the 16 consecutive backoffs.</div>
+
+<!-- ======================================================= 6 -->
+<h2 id="lessons"><span class="n">6</span>What we learned along the way</h2>
+<div class="box finding"><span class="t">The operating system's timers are part of the experiment</span>
+Our first Stop-and-Wait runs measured an RTT of 56 ms instead of 48.35 ms. The protocol was fine — the emulator delivered packets
+late because macOS coalesces timer wake-ups by up to about 5 ms, more for longer sleeps. The emulator now sleeps in slices of at most
+2 ms and busy-waits the last millisecond before each delivery; the log records the remaining lateness (<code>late_us</code>) for every
+packet, so it can be checked in every run (typically a few microseconds). Linux needs only a 200 µs spin. The same field caught a less obvious problem: a few long runs had been executed while the laptop went to sleep, which suspends every process; their timers fired minutes late. We reran them, and the experiment scripts now keep the machine awake.</div>
+<div class="box finding"><span class="t">A larger window is not free</span>
+Beyond the bandwidth-delay product, extra window only fills the queue: RTT grows linearly with W, and a timer that learned the RTT
+on an empty queue fires too early (Experiments 1 and 3).</div>
+<div class="box finding"><span class="t">Karn's rule and Go-Back-N do not mix well under loss</span>
+Karn's rule is what keeps the estimator honest, but in GBN a timeout turns every packet in flight into a retransmission, so the
+sender can go many round trips without a single valid sample while the backoff keeps doubling (Experiment 2, reordering in
+Experiment 4). Cancelling the backoff as soon as the window moves keeps Karn's rule and removes the stall.</div>
+<div class="box finding"><span class="t">Every timeout must be consistent with every other</span>
+Retry limits, the maximum RTO, the receiver's idle timeout and the scripts' watchdog interact: an idle timeout equal to the maximum
+RTO lets a receiver abandon a sender that is still, correctly, backing off (Experiment 5) — hence the 150 s default.</div>
+
+<!-- ======================================================= 7 -->
+<h2 id="open"><span class="n">7</span>Decisions and limitations</h2>
+<p>Three questions came up during the experiments. This is how we settled them:</p>
+<table>
+<tr><th>Question</th><th>Options</th><th>Our choice and why</th></tr>
+<tr><td>Receiver idle timeout equal to the maximum RTO (both 60 s)</td><td>keep; raise the idle timeout; lower <code>rto_max</code></td>
+    <td><b>idle timeout 150 s.</b> It must exceed <code>rto_max</code>; it changes no protocol behaviour, it only stops the receiver
+    from giving up on a sender that is still correctly backing off.</td></tr>
+<tr><td>Timeout backoff with Karn's rule in GBN</td><td>pure RFC 6298; cancel the backoff when the window moves</td>
+    <td><b>cancel on progress</b> (<code>--backoff-reset 1</code>). Sampling still follows Karn's rule; the RTO no longer stays
+    inflated after the path has demonstrably recovered. The pure-RFC runs are kept in <code>runs/alt_pure_rfc6298/</code>.</td></tr>
+<tr><td>Spurious timeouts with large SR windows</td><td>explain; raise <code>rto_min</code></td>
+    <td><b>explain them.</b> They illustrate exactly the estimator behaviour Experiments 1 and 3 ask about; raising
+    <code>rto_min</code> would hide it.</td></tr>
+</table>
+<p>Known limitations of the design:</p>
+<ul>
+  <li>One transfer per receiver process; one sender per emulator at a time.</li>
+  <li>The reorder hold is bounded (100 ms), so a held packet with no successor is released late rather than "after the next packet".</li>
+  <li>Link time counts UDP payload bytes only, not IP/UDP headers.</li>
+  <li>No fast retransmit in GBN or SR (not required); losses are repaired by timeouts only.</li>
+  <li>Window sizes above the safe limits are accepted on purpose and can corrupt the file.</li>
+</ul>
+
+<!-- ======================================================= 8 -->
+<h2 id="repro"><span class="n">8</span>Reproducing everything</h2>
+<pre>make &amp;&amp; make test                      # build, 585 551 unit checks + 18 end-to-end tests
+scripts/run_all.sh                     # Experiments 1–5 → runs/expN/…, runs/expN/expN_summary.csv
+BACKOFF_RESET=0 IDLE_TIMEOUT_MS=60000 RUNS_DIR=runs/alt_pure_rfc6298 scripts/run_all.sh   # pure RFC 6298 set
+python3 scripts/build_overview.py      # refresh the numbers on this page
+helper/try.sh sr 5 k=3 preset=seqlimit_sr_k3   # Experiment 5 failure in one line</pre>
+<p>Each run directory contains the exact command lines (<code>params.txt</code>), the effective scenario including the seed and rules,
+the three logs, the received file, both SHA-256 hashes, <code>summary.json</code> and <code>rtt.csv</code>. The full specification is in
+<code>docs/PROTOCOL.md</code>, the log format in <code>docs/LOGFORMAT.md</code>, and an interactive, animated version of the main ideas in
+<code>docs/explainer.html</code>.</p>
+
+
+<footer>BLG 337E Project 1 · source, logs and scripts in this repository · AI use: see <code>AI_USAGE.md</code></footer>
+</main>
+</div>
+
+<script>
+const DATA = {"runs":{"exp1/gbn_w1":{"T":12.424,"U":0.1704,"gp":168798.4003,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5213,"rttmin":48.403,"rttmax":48.687,"ok":true,"late":0.2471,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/gbn_w16":{"T":2.1579,"U":0.9814,"gp":971868.3731,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9784,"rttmin":48.589,"rttmax":172.443,"ok":true,"late":0.3599,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/gbn_w2":{"T":6.2182,"U":0.3406,"gp":337259.8123,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5389,"rttmin":48.401,"rttmax":56.694,"ok":true,"late":1.5078,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/gbn_w32":{"T":2.1579,"U":0.9813,"gp":971832.3435,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":253.691,"rttmin":48.547,"rttmax":304.706,"ok":true,"late":1.0409,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/gbn_w4":{"T":3.1312,"U":0.6763,"gp":669755.7724,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.7236,"rttmin":48.461,"rttmax":73.312,"ok":true,"late":0.107,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/gbn_w8":{"T":2.1579,"U":0.9813,"gp":971842.7017,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":66.5182,"rttmin":48.468,"rttmax":106.29,"ok":true,"late":15.3074,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sr_w1":{"T":12.4345,"U":0.1703,"gp":168655.266,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5606,"rttmin":48.414,"rttmax":48.725,"ok":true,"late":0.2276,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sr_w16":{"T":2.1579,"U":0.9813,"gp":971843.6024,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.983,"rttmin":48.509,"rttmax":172.484,"ok":true,"late":0.0156,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sr_w2":{"T":6.2222,"U":0.3403,"gp":337041.0519,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5691,"rttmin":48.468,"rttmax":56.816,"ok":true,"late":0.1712,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sr_w32":{"T":2.3648,"U":0.8955,"gp":886829.0274,"ovh":0.089,"sends":256,"retx":25,"to":25,"spur":5,"spi":25,"rtt":275.7706,"rttmin":48.555,"rttmax":372.303,"ok":true,"late":0.1348,"ackc":0,"rcvc":0,"dup":25,"disc":0,"drops":{},"sumrto":11.708,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sr_w4":{"T":3.1346,"U":0.6756,"gp":669040.6264,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.762,"rttmin":48.476,"rttmax":73.357,"ok":true,"late":0.251,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sr_w8":{"T":2.158,"U":0.9813,"gp":971802.6211,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":66.5197,"rttmin":48.566,"rttmax":106.374,"ok":true,"late":0.465,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp1/sw_w1":{"T":12.4616,"U":0.1699,"gp":168288.5636,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.6583,"rttmin":48.478,"rttmax":49.568,"ok":true,"late":0.6401,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/gbn_loss0.05_s1":{"T":6.4281,"U":0.3127,"gp":326248.026,"ovh":0.5,"sends":256,"retx":256,"to":16,"spur":0,"spi":224,"rtt":128.8182,"rttmin":48.537,"rttmax":172.471,"ok":true,"late":0.1486,"ackc":0,"rcvc":0,"dup":0,"disc":224,"drops":{"fwd_DATA_loss":32},"sumrto":3.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/gbn_loss0.10_s1":{"T":8.9463,"U":0.2173,"gp":234415.3064,"ovh":0.6025,"sends":256,"retx":388,"to":25,"spur":0,"spi":326,"rtt":125.8636,"rttmin":48.516,"rttmax":132.458,"ok":true,"late":0.0909,"ackc":0,"rcvc":0,"dup":0,"disc":326,"drops":{"fwd_DATA_loss":62},"sumrto":5.71,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/gbn_loss0_s1":{"T":2.1578,"U":0.9814,"gp":971883.6864,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9795,"rttmin":48.543,"rttmax":172.5,"ok":true,"late":0.2471,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/sr_loss0.05_s1":{"T":3.3852,"U":0.5767,"gp":619506.8173,"ovh":0.0758,"sends":256,"retx":21,"to":21,"spur":0,"spi":0,"rtt":107.3439,"rttmin":48.474,"rttmax":172.468,"ok":true,"late":0.1012,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":21},"sumrto":5.645,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/sr_loss0.10_s1":{"T":4.8484,"U":0.3856,"gp":432549.095,"ovh":0.1142,"sends":256,"retx":33,"to":33,"spur":0,"spi":0,"rtt":96.838,"rttmin":48.566,"rttmax":164.181,"ok":true,"late":0.6907,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":33},"sumrto":9.3,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/sr_loss0_s1":{"T":2.1579,"U":0.9813,"gp":971851.2587,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9798,"rttmin":48.423,"rttmax":172.402,"ok":true,"late":0.1576,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/sw_loss0.05_s1":{"T":17.542,"U":0.1118,"gp":119550.384,"ovh":0.0758,"sends":256,"retx":21,"to":21,"spur":0,"spi":0,"rtt":48.5627,"rttmin":48.42,"rttmax":48.799,"ok":true,"late":0.2743,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":21},"sumrto":5.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/sw_loss0.10_s1":{"T":20.4108,"U":0.092,"gp":102747.3744,"ovh":0.1142,"sends":256,"retx":33,"to":33,"spur":0,"spi":0,"rtt":48.5334,"rttmin":48.408,"rttmax":48.673,"ok":true,"late":0.179,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":33},"sumrto":7.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp2/sw_loss0_s1":{"T":12.4615,"U":0.1699,"gp":168290.5758,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.6574,"rttmin":48.455,"rttmax":49.551,"ok":true,"late":0.8424,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w16_d100_s1":{"T":3.6111,"U":0.5864,"gp":580743.8521,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":218.815,"rttmin":192.246,"rttmax":333.249,"ok":true,"late":7.0992,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w16_d200_s1":{"T":6.9949,"U":0.3027,"gp":299809.9483,"ovh":0.0039,"sends":256,"retx":1,"to":1,"spur":1,"spi":1,"rtt":424.2061,"rttmin":375.955,"rttmax":542.538,"ok":true,"late":21.0,"ackc":0,"rcvc":0,"dup":1,"disc":0,"drops":{},"sumrto":0.46,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w16_d20_s1":{"T":2.16,"U":0.9804,"gp":970924.8303,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":131.0172,"rttmin":47.168,"rttmax":171.828,"ok":true,"late":0.2198,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w16_d50_s1":{"T":2.2231,"U":0.9526,"gp":943347.4758,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":134.8304,"rttmin":105.131,"rttmax":230.819,"ok":true,"late":0.8794,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w64_d100_s1":{"T":2.662,"U":0.7955,"gp":787815.1079,"ovh":0.1873,"sends":256,"retx":59,"to":59,"spur":50,"spi":59,"rtt":547.688,"rttmin":201.79,"rttmax":742.838,"ok":true,"late":7.3244,"ackc":0,"rcvc":0,"dup":59,"disc":0,"drops":{},"sumrto":50.664,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w64_d200_s1":{"T":2.539,"U":0.834,"gp":825976.8822,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":567.3152,"rttmin":395.025,"rttmax":956.597,"ok":true,"late":27.142,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w64_d20_s1":{"T":2.5966,"U":0.8155,"gp":807638.7771,"ovh":0.1715,"sends":256,"retx":53,"to":53,"spur":8,"spi":53,"rtt":568.4744,"rttmin":47.053,"rttmax":805.363,"ok":true,"late":0.2935,"ackc":0,"rcvc":0,"dup":53,"disc":0,"drops":{},"sumrto":40.251,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sr_w64_d50_s1":{"T":2.5356,"U":0.8351,"gp":827073.0244,"ovh":0.1322,"sends":256,"retx":39,"to":39,"spur":9,"spi":39,"rtt":552.5831,"rttmin":105.157,"rttmax":753.418,"ok":true,"late":0.6436,"ackc":0,"rcvc":0,"dup":39,"disc":0,"drops":{},"sumrto":30.095,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sw_d100_s1":{"T":53.4594,"U":0.0396,"gp":39228.8441,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":208.8106,"rttmin":190.945,"rttmax":227.566,"ok":true,"late":0.2685,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sw_d200_s1":{"T":104.7495,"U":0.0202,"gp":20020.6321,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":409.1555,"rttmin":373.247,"rttmax":446.967,"ok":true,"late":0.679,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sw_d20_s1":{"T":12.4748,"U":0.1698,"gp":168110.4385,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.7092,"rttmin":45.117,"rttmax":52.465,"ok":true,"late":0.7237,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp3/sw_d50_s1":{"T":27.8158,"U":0.0761,"gp":75394.2371,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":108.6437,"rttmin":99.61,"rttmax":117.924,"ok":true,"late":1.8307,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/gbn_corrupt_s1":{"T":4.2982,"U":0.4927,"gp":487910.6051,"ovh":0.3333,"sends":256,"retx":128,"to":8,"spur":0,"spi":112,"rtt":130.1947,"rttmin":48.583,"rttmax":172.46,"ok":true,"late":0.1804,"ackc":21,"rcvc":16,"dup":0,"disc":112,"drops":{},"sumrto":1.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":16,"rev":21},"ehold":{"fwd":0,"rev":0}},"exp4/gbn_duplicate_s1":{"T":2.2489,"U":0.9416,"gp":932515.5775,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":136.67,"rttmin":48.607,"rttmax":172.46,"ok":true,"late":0.0128,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":11,"rev":12},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/gbn_loss_ack_s1":{"T":2.158,"U":0.9813,"gp":971798.5682,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.6693,"rttmin":48.546,"rttmax":172.378,"ok":true,"late":0.3083,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"rev_ACK_loss":8},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/gbn_reorder_s1":{"T":7.3324,"U":0.2888,"gp":286013.3905,"ovh":0.5469,"sends":256,"retx":309,"to":20,"spur":0,"spi":309,"rtt":128.9751,"rttmin":48.563,"rttmax":172.476,"ok":true,"late":0.2226,"ackc":0,"rcvc":0,"dup":0,"disc":309,"drops":{},"sumrto":4.043,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":30,"rev":34}},"exp4/sr_corrupt_s1":{"T":3.4478,"U":0.6142,"gp":608252.3742,"ovh":0.1018,"sends":256,"retx":29,"to":29,"spur":18,"spi":16,"rtt":110.0791,"rttmin":48.513,"rttmax":172.455,"ok":true,"late":0.1073,"ackc":16,"rcvc":13,"dup":16,"disc":0,"drops":{},"sumrto":8.108,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":13,"rev":16},"ehold":{"fwd":0,"rev":0}},"exp4/sr_duplicate_s1":{"T":2.2489,"U":0.9416,"gp":932513.5042,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":136.6696,"rttmin":48.545,"rttmax":172.48,"ok":true,"late":0.0529,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":11,"rev":12},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/sr_loss_ack_s1":{"T":3.4434,"U":0.615,"gp":609036.3171,"ovh":0.0303,"sends":256,"retx":8,"to":8,"spur":8,"spi":8,"rtt":120.6209,"rttmin":48.489,"rttmax":172.493,"ok":true,"late":0.2874,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_loss":8},"sumrto":1.613,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/sr_reorder_s1":{"T":2.158,"U":0.9813,"gp":971809.8264,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.7228,"rttmin":48.563,"rttmax":172.57,"ok":true,"late":0.0156,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":9,"rev":15}},"exp4/sw_corrupt_s1":{"T":19.5654,"U":0.1082,"gp":107186.763,"ovh":0.1018,"sends":256,"retx":29,"to":29,"spur":18,"spi":16,"rtt":48.6659,"rttmin":48.415,"rttmax":59.109,"ok":true,"late":19.0501,"ackc":16,"rcvc":13,"dup":16,"disc":0,"drops":{},"sumrto":7.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":13,"rev":16},"ehold":{"fwd":0,"rev":0}},"exp4/sw_duplicate_s1":{"T":12.4295,"U":0.1704,"gp":168723.4362,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5416,"rttmin":48.4,"rttmax":48.999,"ok":true,"late":0.8704,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":11,"rev":12},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/sw_loss_ack_s1":{"T":14.0891,"U":0.1503,"gp":148849.1677,"ovh":0.0303,"sends":256,"retx":8,"to":8,"spur":8,"spi":8,"rtt":48.6314,"rttmin":48.441,"rttmax":48.934,"ok":true,"late":0.2739,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_loss":8},"sumrto":1.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp4/sw_reorder_s1":{"T":15.0254,"U":0.1409,"gp":139573.3518,"ovh":0.0039,"sends":256,"retx":1,"to":1,"spur":1,"spi":1,"rtt":57.9374,"rttmin":48.41,"rttmax":148.664,"ok":true,"late":0.3527,"ackc":0,"rcvc":0,"dup":1,"disc":0,"drops":{},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":10,"rev":16}},"exp5/gbn_k3_w1":{"T":63.5428,"U":0.0333,"gp":33003.7676,"ovh":0.0303,"sends":256,"retx":8,"to":8,"spur":8,"spi":8,"rtt":48.69,"rttmin":48.407,"rttmax":60.908,"ok":true,"late":23.7126,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":51.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w2":{"T":9.2633,"U":0.2286,"gp":226393.5934,"ovh":0.0303,"sends":256,"retx":8,"to":4,"spur":8,"spi":8,"rtt":48.6504,"rttmin":48.408,"rttmax":56.826,"ok":true,"late":0.41,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":3.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w3":{"T":4.8339,"U":0.4381,"gp":433843.4607,"ovh":0.0229,"sends":256,"retx":6,"to":2,"spur":6,"spi":6,"rtt":48.8542,"rttmin":48.503,"rttmax":65.092,"ok":true,"late":12.3089,"ackc":0,"rcvc":0,"dup":6,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w4":{"T":3.7787,"U":0.5604,"gp":554995.0433,"ovh":0.0303,"sends":256,"retx":8,"to":2,"spur":8,"spi":8,"rtt":49.0006,"rttmin":48.485,"rttmax":73.417,"ok":true,"late":1.1379,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w5":{"T":2.7932,"U":0.7581,"gp":750812.4261,"ovh":0.0192,"sends":256,"retx":5,"to":1,"spur":5,"spi":5,"rtt":49.2342,"rttmin":48.483,"rttmax":81.618,"ok":true,"late":0.3488,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w6":{"T":2.4239,"U":0.8737,"gp":865207.4037,"ovh":0.0229,"sends":256,"retx":6,"to":1,"spur":6,"spi":6,"rtt":50.5628,"rttmin":48.454,"rttmax":89.831,"ok":true,"late":0.8147,"ackc":0,"rcvc":0,"dup":6,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w7":{"T":2.4006,"U":0.8821,"gp":873579.6508,"ovh":0.0266,"sends":256,"retx":7,"to":1,"spur":7,"spi":7,"rtt":58.7908,"rttmin":48.611,"rttmax":99.056,"ok":true,"late":0.2423,"ackc":0,"rcvc":0,"dup":7,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w8":{"T":2.3466,"U":0.9024,"gp":893690.1187,"ovh":0.0303,"sends":256,"retx":8,"to":1,"spur":8,"spi":8,"rtt":66.2985,"rttmin":8.229,"rttmax":106.277,"ok":false,"late":0.1858,"ackc":0,"rcvc":0,"dup":7,"disc":1,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"1445180f1912ef74","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k3_w8_rep2":{"T":2.3489,"U":0.9016,"gp":892835.187,"ovh":0.0303,"sends":256,"retx":8,"to":1,"spur":8,"spi":8,"rtt":66.3017,"rttmin":8.237,"rttmax":106.385,"ok":false,"late":0.1858,"ackc":0,"rcvc":0,"dup":7,"disc":1,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"1445180f1912ef74","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w1":{"T":534.8576,"U":0.004,"gp":3920.9536,"ovh":0.0588,"sends":256,"retx":16,"to":16,"spur":16,"spi":16,"rtt":48.7664,"rttmin":48.512,"rttmax":49.002,"ok":true,"late":0.8547,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":522.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w10":{"T":2.4147,"U":0.877,"gp":868483.0188,"ovh":0.0376,"sends":256,"retx":10,"to":1,"spur":10,"spi":10,"rtt":82.9582,"rttmin":48.417,"rttmax":122.873,"ok":true,"late":1.5328,"ackc":0,"rcvc":0,"dup":10,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w11":{"T":2.4064,"U":0.88,"gp":871486.4645,"ovh":0.0412,"sends":256,"retx":11,"to":1,"spur":11,"spi":11,"rtt":90.9308,"rttmin":48.656,"rttmax":132.197,"ok":true,"late":0.4962,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w12":{"T":2.4075,"U":0.8796,"gp":871090.4498,"ovh":0.0448,"sends":256,"retx":12,"to":1,"spur":12,"spi":12,"rtt":99.6038,"rttmin":48.605,"rttmax":157.026,"ok":true,"late":0.2874,"ackc":0,"rcvc":0,"dup":12,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w13":{"T":2.4085,"U":0.8793,"gp":870747.5762,"ovh":0.0483,"sends":256,"retx":13,"to":1,"spur":13,"spi":13,"rtt":108.3465,"rttmin":48.62,"rttmax":181.788,"ok":true,"late":0.4885,"ackc":0,"rcvc":0,"dup":13,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w14":{"T":2.4086,"U":0.8792,"gp":870700.5788,"ovh":0.0519,"sends":256,"retx":14,"to":1,"spur":14,"spi":14,"rtt":117.1621,"rttmin":48.626,"rttmax":206.588,"ok":true,"late":11.0798,"ackc":0,"rcvc":0,"dup":14,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w15":{"T":2.4067,"U":0.8799,"gp":871377.8323,"ovh":0.0554,"sends":256,"retx":15,"to":1,"spur":15,"spi":15,"rtt":126.0467,"rttmin":48.609,"rttmax":231.214,"ok":true,"late":0.4091,"ackc":0,"rcvc":0,"dup":15,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w16":{"T":2.2843,"U":0.927,"gp":918076.88,"ovh":0.0588,"sends":256,"retx":16,"to":1,"spur":16,"spi":16,"rtt":130.2369,"rttmin":8.244,"rttmax":172.45,"ok":false,"late":0.2722,"ackc":0,"rcvc":0,"dup":15,"disc":1,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"e857c00e70b99083","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w16_rep2":{"T":2.2752,"U":0.9308,"gp":921763.0638,"ovh":0.0588,"sends":256,"retx":16,"to":1,"spur":16,"spi":16,"rtt":130.2404,"rttmin":8.231,"rttmax":172.478,"ok":false,"late":0.3038,"ackc":0,"rcvc":0,"dup":15,"disc":1,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"e857c00e70b99083","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w2":{"T":57.3015,"U":0.037,"gp":36598.5571,"ovh":0.0588,"sends":256,"retx":16,"to":8,"spur":16,"spi":16,"rtt":48.7471,"rttmin":48.414,"rttmax":56.894,"ok":true,"late":0.4283,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":51.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w3":{"T":10.4394,"U":0.2028,"gp":200887.5964,"ovh":0.0554,"sends":256,"retx":15,"to":5,"spur":15,"spi":15,"rtt":48.9091,"rttmin":48.505,"rttmax":65.11,"ok":true,"late":22.7652,"ackc":0,"rcvc":0,"dup":15,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":6.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w4":{"T":6.181,"U":0.3426,"gp":339292.6625,"ovh":0.0588,"sends":256,"retx":16,"to":4,"spur":16,"spi":16,"rtt":48.982,"rttmin":48.408,"rttmax":73.356,"ok":true,"late":0.3151,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":3.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w5":{"T":3.9892,"U":0.5308,"gp":525706.7511,"ovh":0.0554,"sends":256,"retx":15,"to":3,"spur":15,"spi":15,"rtt":49.2785,"rttmin":48.485,"rttmax":81.644,"ok":true,"late":0.4564,"ackc":0,"rcvc":0,"dup":15,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":1.4,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w6":{"T":2.8405,"U":0.7455,"gp":738306.419,"ovh":0.0448,"sends":256,"retx":12,"to":2,"spur":12,"spi":12,"rtt":50.5602,"rttmin":48.612,"rttmax":89.887,"ok":true,"late":0.3333,"ackc":0,"rcvc":0,"dup":12,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w7":{"T":2.8225,"U":0.7503,"gp":742999.3244,"ovh":0.0519,"sends":256,"retx":14,"to":2,"spur":14,"spi":14,"rtt":58.7595,"rttmin":48.653,"rttmax":98.144,"ok":true,"late":0.5152,"ackc":0,"rcvc":0,"dup":14,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w8":{"T":2.8148,"U":0.7523,"gp":745055.8805,"ovh":0.0588,"sends":256,"retx":16,"to":2,"spur":16,"spi":16,"rtt":67.4515,"rttmin":48.682,"rttmax":123.648,"ok":true,"late":0.3943,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/gbn_k4_w9":{"T":2.4397,"U":0.868,"gp":859605.4873,"ovh":0.034,"sends":256,"retx":9,"to":1,"spur":9,"spi":9,"rtt":74.9612,"rttmin":48.629,"rttmax":114.675,"ok":true,"late":0.2636,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k3_w1":{"T":18.6492,"U":0.1136,"gp":112452.3567,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.563,"rttmin":48.408,"rttmax":49.382,"ok":true,"late":0.6185,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":6.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k3_w2":{"T":7.6355,"U":0.2773,"gp":274659.6929,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.6159,"rttmin":48.466,"rttmax":56.837,"ok":true,"late":0.1638,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":2.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k3_w3":{"T":4.7644,"U":0.4445,"gp":440175.4277,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.7098,"rttmin":48.471,"rttmax":65.032,"ok":true,"late":0.4605,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":2.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k3_w4":{"T":3.7416,"U":0.566,"gp":560501.4374,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.9721,"rttmin":48.468,"rttmax":73.338,"ok":true,"late":0.9692,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":1.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k3_w5":{"T":2.7287,"U":0.7761,"gp":768555.7769,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.8066,"rttmin":48.399,"rttmax":81.568,"ok":false,"late":0.9904,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":1.8,"fail":null,"sha":"8467fa5be2998e04","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k3_w5_rep2":{"T":2.7278,"U":0.7763,"gp":768794.9783,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.8529,"rttmin":48.403,"rttmax":81.593,"ok":false,"late":0.1272,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":1.8,"fail":null,"sha":"8467fa5be2998e04","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w1":{"T":114.7359,"U":0.0185,"gp":18278.0821,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.7164,"rttmin":48.5,"rttmax":49.236,"ok":true,"late":0.4455,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":102.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w2":{"T":12.487,"U":0.1696,"gp":167946.9054,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.8174,"rttmin":48.537,"rttmax":56.867,"ok":true,"late":0.3843,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":12.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w3":{"T":5.6058,"U":0.3778,"gp":374106.0993,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.7755,"rttmin":48.484,"rttmax":65.133,"ok":true,"late":0.3174,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":7.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w4":{"T":4.5657,"U":0.4638,"gp":459326.9913,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.9996,"rttmin":48.399,"rttmax":73.3,"ok":true,"late":0.2868,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":5.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w5":{"T":3.146,"U":0.6731,"gp":666609.8749,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.9714,"rttmin":48.51,"rttmax":81.626,"ok":true,"late":0.2849,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":4.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w6":{"T":2.7734,"U":0.7635,"gp":756160.7127,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":50.3095,"rttmin":48.584,"rttmax":89.858,"ok":true,"late":7.4073,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":4.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w7":{"T":2.7532,"U":0.7692,"gp":761720.1787,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":58.5599,"rttmin":48.598,"rttmax":98.137,"ok":true,"late":0.2868,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w8":{"T":2.7287,"U":0.7761,"gp":768545.919,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":66.8878,"rttmin":48.468,"rttmax":106.393,"ok":true,"late":0.4857,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.4,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w9":{"T":2.3388,"U":0.9054,"gp":896680.939,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":74.4627,"rttmin":48.459,"rttmax":114.53,"ok":false,"late":0.304,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.0,"fail":null,"sha":"d8b9e40d7eca08b0","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"exp5/sr_k4_w9_rep2":{"T":2.3413,"U":0.9045,"gp":895728.0669,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":74.466,"rttmin":48.597,"rttmax":114.598,"ok":false,"late":0.7916,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.0,"fail":null,"sha":"d8b9e40d7eca08b0","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/gbn_w1":{"T":12.4329,"U":0.1703,"gp":168678.137,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.557,"rttmin":48.461,"rttmax":49.253,"ok":true,"late":0.6148,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/gbn_w16":{"T":2.1579,"U":0.9813,"gp":971829.6414,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9801,"rttmin":48.587,"rttmax":172.487,"ok":true,"late":3.4805,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/gbn_w2":{"T":6.2277,"U":0.34,"gp":336744.6395,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5998,"rttmin":48.453,"rttmax":56.779,"ok":true,"late":10.0233,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/gbn_w32":{"T":2.1579,"U":0.9813,"gp":971850.3579,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":253.6882,"rttmin":48.569,"rttmax":304.665,"ok":true,"late":0.7763,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/gbn_w4":{"T":3.1323,"U":0.6761,"gp":669526.5542,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.7377,"rttmin":48.449,"rttmax":73.316,"ok":true,"late":0.43,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/gbn_w8":{"T":2.1579,"U":0.9813,"gp":971847.6557,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":66.5212,"rttmin":48.57,"rttmax":106.361,"ok":true,"late":0.142,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sr_w1":{"T":12.4339,"U":0.1703,"gp":168664.4082,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.559,"rttmin":48.475,"rttmax":48.741,"ok":true,"late":0.2198,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sr_w16":{"T":2.1579,"U":0.9813,"gp":971848.5565,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9813,"rttmin":48.592,"rttmax":172.441,"ok":true,"late":0.107,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sr_w2":{"T":6.2224,"U":0.3403,"gp":337031.7354,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5738,"rttmin":48.476,"rttmax":56.804,"ok":true,"late":0.0525,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sr_w32":{"T":2.3648,"U":0.8955,"gp":886837.6528,"ovh":0.089,"sends":256,"retx":25,"to":25,"spur":5,"spi":25,"rtt":275.7684,"rttmin":48.581,"rttmax":372.276,"ok":true,"late":8.1826,"ackc":0,"rcvc":0,"dup":25,"disc":0,"drops":{},"sumrto":13.418,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sr_w4":{"T":3.1321,"U":0.6761,"gp":669566.9554,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.7377,"rttmin":48.466,"rttmax":73.339,"ok":true,"late":0.0564,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sr_w8":{"T":2.1579,"U":0.9813,"gp":971835.496,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":66.5218,"rttmin":48.582,"rttmax":106.371,"ok":true,"late":0.0798,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp1/sw_w1":{"T":12.4529,"U":0.1701,"gp":168407.2439,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.6271,"rttmin":48.465,"rttmax":51.304,"ok":true,"late":0.7393,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/gbn_loss0.05_s1":{"T":20.5642,"U":0.0977,"gp":101980.9618,"ovh":0.5,"sends":256,"retx":256,"to":16,"spur":0,"spi":224,"rtt":128.7989,"rttmin":48.55,"rttmax":172.483,"ok":true,"late":0.0551,"ackc":0,"rcvc":0,"dup":0,"disc":224,"drops":{"fwd_DATA_loss":32},"sumrto":17.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/gbn_loss0.10_s1":{"T":308.1489,"U":0.0063,"gp":6805.6448,"ovh":0.6025,"sends":256,"retx":388,"to":25,"spur":0,"spi":326,"rtt":125.8183,"rttmin":48.539,"rttmax":132.438,"ok":true,"late":10.7822,"ackc":0,"rcvc":0,"dup":0,"disc":326,"drops":{"fwd_DATA_loss":62},"sumrto":304.864,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/gbn_loss0_s1":{"T":2.1579,"U":0.9813,"gp":971835.9463,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9833,"rttmin":48.526,"rttmax":172.477,"ok":true,"late":0.0117,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/sr_loss0.05_s1":{"T":3.9829,"U":0.4901,"gp":526533.6661,"ovh":0.0758,"sends":256,"retx":21,"to":21,"spur":0,"spi":0,"rtt":107.3573,"rttmin":48.51,"rttmax":172.474,"ok":true,"late":0.107,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":21},"sumrto":5.645,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/sr_loss0.10_s1":{"T":7.1243,"U":0.2624,"gp":294364.9274,"ovh":0.1142,"sends":256,"retx":33,"to":33,"spur":0,"spi":0,"rtt":101.2881,"rttmin":48.498,"rttmax":164.09,"ok":true,"late":0.4125,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":33},"sumrto":9.686,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/sr_loss0_s1":{"T":2.1579,"U":0.9813,"gp":971849.9076,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.9815,"rttmin":48.54,"rttmax":172.476,"ok":true,"late":0.0175,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/sw_loss0.05_s1":{"T":17.7097,"U":0.1107,"gp":118418.3014,"ovh":0.0758,"sends":256,"retx":21,"to":21,"spur":0,"spi":0,"rtt":48.5611,"rttmin":48.46,"rttmax":48.76,"ok":true,"late":0.2374,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":21},"sumrto":5.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/sw_loss0.10_s1":{"T":20.7533,"U":0.0905,"gp":101051.2861,"ovh":0.1142,"sends":256,"retx":33,"to":33,"spur":0,"spi":0,"rtt":48.6072,"rttmin":48.475,"rttmax":52.8,"ok":true,"late":4.4436,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"fwd_DATA_loss":33},"sumrto":8.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp2/sw_loss0_s1":{"T":12.4522,"U":0.1701,"gp":168415.9671,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.6241,"rttmin":48.476,"rttmax":49.591,"ok":true,"late":0.642,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w16_d100_s1":{"T":3.625,"U":0.5842,"gp":578521.3382,"ovh":0.0039,"sends":256,"retx":1,"to":1,"spur":1,"spi":1,"rtt":218.8827,"rttmin":192.237,"rttmax":333.421,"ok":true,"late":4.8023,"ackc":0,"rcvc":0,"dup":1,"disc":0,"drops":{},"sumrto":0.231,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w16_d200_s1":{"T":6.9943,"U":0.3028,"gp":299835.5385,"ovh":0.0039,"sends":256,"retx":1,"to":1,"spur":1,"spi":1,"rtt":424.1791,"rttmin":375.906,"rttmax":542.7,"ok":true,"late":20.407,"ackc":0,"rcvc":0,"dup":1,"disc":0,"drops":{},"sumrto":0.46,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w16_d20_s1":{"T":2.16,"U":0.9804,"gp":970912.6936,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":131.02,"rttmin":47.138,"rttmax":171.826,"ok":true,"late":2.5992,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w16_d50_s1":{"T":2.2231,"U":0.9526,"gp":943345.7784,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":134.8284,"rttmin":105.118,"rttmax":230.803,"ok":true,"late":0.6323,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w64_d100_s1":{"T":2.662,"U":0.7955,"gp":787818.9553,"ovh":0.1847,"sends":256,"retx":58,"to":58,"spur":48,"spi":58,"rtt":548.6329,"rttmin":201.823,"rttmax":742.781,"ok":true,"late":8.6959,"ackc":0,"rcvc":0,"dup":58,"disc":0,"drops":{},"sumrto":83.416,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w64_d200_s1":{"T":2.5388,"U":0.8341,"gp":826041.9506,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":567.2656,"rttmin":394.963,"rttmax":956.104,"ok":true,"late":23.3696,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w64_d20_s1":{"T":2.5809,"U":0.8205,"gp":812560.1772,"ovh":0.1661,"sends":256,"retx":51,"to":51,"spur":8,"spi":51,"rtt":569.0271,"rttmin":47.163,"rttmax":805.303,"ok":true,"late":0.0763,"ackc":0,"rcvc":0,"dup":51,"disc":0,"drops":{},"sumrto":54.185,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sr_w64_d50_s1":{"T":2.5356,"U":0.8352,"gp":827082.4838,"ovh":0.1322,"sends":256,"retx":39,"to":39,"spur":9,"spi":39,"rtt":552.5926,"rttmin":105.1,"rttmax":753.451,"ok":true,"late":1.3057,"ackc":0,"rcvc":0,"dup":39,"disc":0,"drops":{},"sumrto":30.084,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sw_d100_s1":{"T":53.4889,"U":0.0396,"gp":39207.2271,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":208.9236,"rttmin":191.001,"rttmax":227.766,"ok":true,"late":5.0175,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sw_d200_s1":{"T":104.7525,"U":0.0202,"gp":20020.0639,"ovh":0.0039,"sends":256,"retx":1,"to":1,"spur":1,"spi":1,"rtt":409.0227,"rttmin":373.094,"rttmax":445.674,"ok":true,"late":0.8682,"ackc":0,"rcvc":0,"dup":1,"disc":0,"drops":{},"sumrto":0.442,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sw_d20_s1":{"T":12.4628,"U":0.1699,"gp":168273.5749,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.6644,"rttmin":44.994,"rttmax":52.423,"ok":true,"late":1.9553,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp3/sw_d50_s1":{"T":27.8186,"U":0.0761,"gp":75386.7352,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":108.6553,"rttmin":99.614,"rttmax":118.047,"ok":true,"late":0.3366,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/gbn_corrupt_s1":{"T":5.2654,"U":0.4022,"gp":398287.6959,"ovh":0.3333,"sends":256,"retx":128,"to":8,"spur":0,"spi":112,"rtt":130.1888,"rttmin":48.57,"rttmax":172.462,"ok":true,"late":0.2414,"ackc":21,"rcvc":16,"dup":0,"disc":112,"drops":{},"sumrto":2.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":16,"rev":21},"ehold":{"fwd":0,"rev":0}},"alt/exp4/gbn_duplicate_s1":{"T":2.249,"U":0.9416,"gp":932498.5771,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":136.6669,"rttmin":48.576,"rttmax":172.456,"ok":true,"late":2.5347,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":11,"rev":12},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/gbn_loss_ack_s1":{"T":2.158,"U":0.9813,"gp":971822.4358,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.6732,"rttmin":48.589,"rttmax":172.45,"ok":true,"late":4.417,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{"rev_ACK_loss":8},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/gbn_reorder_s1":{"T":81.7302,"U":0.0259,"gp":25659.454,"ovh":0.5469,"sends":256,"retx":309,"to":20,"spur":0,"spi":309,"rtt":128.9846,"rttmin":48.54,"rttmax":172.472,"ok":true,"late":0.2544,"ackc":0,"rcvc":0,"dup":0,"disc":309,"drops":{},"sumrto":78.464,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":30,"rev":34}},"alt/exp4/sr_corrupt_s1":{"T":5.5759,"U":0.3798,"gp":376110.1125,"ovh":0.1018,"sends":256,"retx":29,"to":29,"spur":18,"spi":16,"rtt":114.2016,"rttmin":48.521,"rttmax":172.5,"ok":true,"late":0.1199,"ackc":16,"rcvc":13,"dup":16,"disc":0,"drops":{},"sumrto":7.891,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":13,"rev":16},"ehold":{"fwd":0,"rev":0}},"alt/exp4/sr_duplicate_s1":{"T":2.2489,"U":0.9416,"gp":932509.3578,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":136.6637,"rttmin":48.609,"rttmax":172.419,"ok":true,"late":0.3613,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":11,"rev":12},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/sr_loss_ack_s1":{"T":3.6402,"U":0.5817,"gp":576111.0624,"ovh":0.0303,"sends":256,"retx":8,"to":8,"spur":8,"spi":8,"rtt":120.6141,"rttmin":48.57,"rttmax":172.434,"ok":true,"late":1.3218,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_loss":8},"sumrto":1.612,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/sr_reorder_s1":{"T":2.1579,"U":0.9813,"gp":971834.5953,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":130.7196,"rttmin":48.512,"rttmax":172.468,"ok":true,"late":1.6946,"ackc":0,"rcvc":0,"dup":0,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":9,"rev":15}},"alt/exp4/sw_corrupt_s1":{"T":20.1472,"U":0.1051,"gp":104091.5642,"ovh":0.1018,"sends":256,"retx":29,"to":29,"spur":18,"spi":16,"rtt":48.6062,"rttmin":48.466,"rttmax":53.189,"ok":true,"late":8.8766,"ackc":16,"rcvc":13,"dup":16,"disc":0,"drops":{},"sumrto":7.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":13,"rev":16},"ehold":{"fwd":0,"rev":0}},"alt/exp4/sw_duplicate_s1":{"T":12.4353,"U":0.1703,"gp":168645.3245,"ovh":0.0,"sends":256,"retx":0,"to":0,"spur":0,"spi":0,"rtt":48.5663,"rttmin":48.479,"rttmax":49.668,"ok":true,"late":0.1752,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{},"sumrto":0.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":11,"rev":12},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/sw_loss_ack_s1":{"T":14.2925,"U":0.1482,"gp":146731.3535,"ovh":0.0303,"sends":256,"retx":8,"to":8,"spur":8,"spi":8,"rtt":48.6759,"rttmin":48.517,"rttmax":49.519,"ok":true,"late":1.7222,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_loss":8},"sumrto":1.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp4/sw_reorder_s1":{"T":15.0314,"U":0.1409,"gp":139518.5117,"ovh":0.0039,"sends":256,"retx":1,"to":1,"spur":1,"spi":1,"rtt":57.9626,"rttmin":48.478,"rttmax":148.68,"ok":true,"late":0.1337,"ackc":0,"rcvc":0,"dup":1,"disc":0,"drops":{},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":10,"rev":16}},"alt/exp5/gbn_k3_w1":{"T":63.5633,"U":0.0333,"gp":32993.1395,"ovh":0.0303,"sends":256,"retx":8,"to":8,"spur":8,"spi":8,"rtt":48.7866,"rttmin":48.562,"rttmax":49.107,"ok":true,"late":0.6111,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":51.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w2":{"T":9.2564,"U":0.2288,"gp":226561.1547,"ovh":0.0303,"sends":256,"retx":8,"to":4,"spur":8,"spi":8,"rtt":48.6554,"rttmin":48.467,"rttmax":56.771,"ok":true,"late":1.8831,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":3.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w3":{"T":4.8284,"U":0.4386,"gp":434335.9408,"ovh":0.0229,"sends":256,"retx":6,"to":2,"spur":6,"spi":6,"rtt":48.8641,"rttmin":48.503,"rttmax":65.064,"ok":true,"late":24.251,"ackc":0,"rcvc":0,"dup":6,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w4":{"T":3.7705,"U":0.5616,"gp":556197.6133,"ovh":0.0303,"sends":256,"retx":8,"to":2,"spur":8,"spi":8,"rtt":48.9873,"rttmin":48.481,"rttmax":73.334,"ok":true,"late":0.2165,"ackc":0,"rcvc":0,"dup":8,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w5":{"T":2.7845,"U":0.7605,"gp":753159.6655,"ovh":0.0192,"sends":256,"retx":5,"to":1,"spur":5,"spi":5,"rtt":49.2644,"rttmin":48.478,"rttmax":81.619,"ok":true,"late":5.3004,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w6":{"T":2.4243,"U":0.8735,"gp":865053.2276,"ovh":0.0229,"sends":256,"retx":6,"to":1,"spur":6,"spi":6,"rtt":50.7307,"rttmin":48.528,"rttmax":89.858,"ok":true,"late":0.1042,"ackc":0,"rcvc":0,"dup":6,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w7":{"T":2.4001,"U":0.8823,"gp":873793.3089,"ovh":0.0266,"sends":256,"retx":7,"to":1,"spur":7,"spi":7,"rtt":58.7939,"rttmin":48.56,"rttmax":99.049,"ok":true,"late":2.2615,"ackc":0,"rcvc":0,"dup":7,"disc":0,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w8":{"T":2.3454,"U":0.9029,"gp":894170.999,"ovh":0.0303,"sends":256,"retx":8,"to":1,"spur":8,"spi":8,"rtt":66.3047,"rttmin":8.232,"rttmax":106.352,"ok":false,"late":0.0479,"ackc":0,"rcvc":0,"dup":7,"disc":1,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"1445180f1912ef74","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k3_w8_rep2":{"T":2.3455,"U":0.9029,"gp":894126.776,"ovh":0.0303,"sends":256,"retx":8,"to":1,"spur":8,"spi":8,"rtt":66.3027,"rttmin":8.271,"rttmax":106.389,"ok":false,"late":5.6149,"ackc":0,"rcvc":0,"dup":7,"disc":1,"drops":{"rev_ACK_rule":8},"sumrto":0.2,"fail":null,"sha":"1445180f1912ef74","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w1":{"T":null,"U":null,"gp":null,"ovh":0.114,"sends":101,"retx":13,"to":13,"spur":13,"spi":13,"rtt":48.5956,"rttmin":48.497,"rttmax":48.741,"ok":false,"late":0.6186,"ackc":0,"rcvc":0,"dup":10,"disc":0,"drops":{"rev_ACK_rule":11},"sumrto":342.2,"fail":"signal","sha":"f20f12d6d272fd1c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w10":{"T":2.424,"U":0.8736,"gp":865168.4976,"ovh":0.0376,"sends":256,"retx":10,"to":1,"spur":10,"spi":10,"rtt":82.9574,"rttmin":48.58,"rttmax":123.019,"ok":true,"late":0.2143,"ackc":0,"rcvc":0,"dup":10,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w11":{"T":2.4035,"U":0.8811,"gp":872532.1653,"ovh":0.0412,"sends":256,"retx":11,"to":1,"spur":11,"spi":11,"rtt":90.9302,"rttmin":48.582,"rttmax":132.262,"ok":true,"late":0.2192,"ackc":0,"rcvc":0,"dup":11,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w12":{"T":2.3993,"U":0.8826,"gp":874083.5708,"ovh":0.0448,"sends":256,"retx":12,"to":1,"spur":12,"spi":12,"rtt":99.6044,"rttmin":48.609,"rttmax":157.081,"ok":true,"late":0.2088,"ackc":0,"rcvc":0,"dup":12,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w13":{"T":2.4007,"U":0.8821,"gp":873549.8125,"ovh":0.0483,"sends":256,"retx":13,"to":1,"spur":13,"spi":13,"rtt":108.3456,"rttmin":48.634,"rttmax":181.749,"ok":true,"late":0.2634,"ackc":0,"rcvc":0,"dup":13,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w14":{"T":2.4066,"U":0.8799,"gp":871432.8692,"ovh":0.0519,"sends":256,"retx":14,"to":1,"spur":14,"spi":14,"rtt":117.1632,"rttmin":48.576,"rttmax":206.621,"ok":true,"late":0.5856,"ackc":0,"rcvc":0,"dup":14,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w15":{"T":2.3985,"U":0.8829,"gp":874358.7146,"ovh":0.0554,"sends":256,"retx":15,"to":1,"spur":15,"spi":15,"rtt":126.0527,"rttmin":48.553,"rttmax":231.466,"ok":true,"late":0.1932,"ackc":0,"rcvc":0,"dup":15,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w16":{"T":2.2779,"U":0.9296,"gp":920642.5857,"ovh":0.0588,"sends":256,"retx":16,"to":1,"spur":16,"spi":16,"rtt":130.2384,"rttmin":8.22,"rttmax":172.419,"ok":false,"late":0.1717,"ackc":0,"rcvc":0,"dup":15,"disc":1,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"e857c00e70b99083","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w16_rep2":{"T":2.2763,"U":0.9303,"gp":921313.9788,"ovh":0.0588,"sends":256,"retx":16,"to":1,"spur":16,"spi":16,"rtt":130.2378,"rttmin":8.186,"rttmax":172.401,"ok":false,"late":0.2283,"ackc":0,"rcvc":0,"dup":15,"disc":1,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"e857c00e70b99083","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w2":{"T":57.3179,"U":0.0369,"gp":36588.0886,"ovh":0.0588,"sends":256,"retx":16,"to":8,"spur":16,"spi":16,"rtt":48.779,"rttmin":48.518,"rttmax":56.962,"ok":true,"late":2.817,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":51.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w3":{"T":76.9808,"U":0.0275,"gp":27242.5371,"ovh":0.0554,"sends":256,"retx":15,"to":5,"spur":15,"spi":15,"rtt":48.809,"rttmin":48.477,"rttmax":65.121,"ok":true,"late":3.4489,"ackc":0,"rcvc":0,"dup":15,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":6.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w4":{"T":6.19,"U":0.3421,"gp":338798.411,"ovh":0.0588,"sends":256,"retx":16,"to":4,"spur":16,"spi":16,"rtt":48.9372,"rttmin":48.401,"rttmax":73.398,"ok":true,"late":0.2717,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":3.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w5":{"T":3.9928,"U":0.5304,"gp":525229.8685,"ovh":0.0554,"sends":256,"retx":15,"to":3,"spur":15,"spi":15,"rtt":49.2309,"rttmin":48.447,"rttmax":81.571,"ok":true,"late":0.661,"ackc":0,"rcvc":0,"dup":15,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":1.4,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w6":{"T":2.8459,"U":0.7441,"gp":736897.7343,"ovh":0.0448,"sends":256,"retx":12,"to":2,"spur":12,"spi":12,"rtt":50.5577,"rttmin":48.587,"rttmax":89.843,"ok":true,"late":0.2414,"ackc":0,"rcvc":0,"dup":12,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w7":{"T":2.818,"U":0.7515,"gp":744201.3634,"ovh":0.0519,"sends":256,"retx":14,"to":2,"spur":14,"spi":14,"rtt":58.7601,"rttmin":48.591,"rttmax":98.05,"ok":true,"late":9.0133,"ackc":0,"rcvc":0,"dup":14,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w8":{"T":2.8115,"U":0.7532,"gp":745924.3011,"ovh":0.0588,"sends":256,"retx":16,"to":2,"spur":16,"spi":16,"rtt":67.4559,"rttmin":48.636,"rttmax":123.732,"ok":true,"late":0.2547,"ackc":0,"rcvc":0,"dup":16,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/gbn_k4_w9":{"T":2.432,"U":0.8708,"gp":862330.6817,"ovh":0.034,"sends":256,"retx":9,"to":1,"spur":9,"spi":9,"rtt":74.9588,"rttmin":48.562,"rttmax":114.681,"ok":true,"late":0.1298,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":16},"sumrto":0.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k3_w1":{"T":18.6535,"U":0.1135,"gp":112426.8802,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.5752,"rttmin":48.467,"rttmax":48.99,"ok":true,"late":0.3642,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":6.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k3_w2":{"T":7.6362,"U":0.2773,"gp":274631.53,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.6221,"rttmin":48.454,"rttmax":56.866,"ok":true,"late":0.1676,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":2.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k3_w3":{"T":4.7613,"U":0.4448,"gp":440456.378,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.6838,"rttmin":48.456,"rttmax":65.061,"ok":true,"late":0.2042,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":2.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k3_w4":{"T":3.7394,"U":0.5663,"gp":560830.6003,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.9519,"rttmin":48.461,"rttmax":73.366,"ok":true,"late":0.2274,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":1.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k3_w5":{"T":2.7247,"U":0.7772,"gp":769687.4495,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.8786,"rttmin":48.476,"rttmax":81.591,"ok":false,"late":0.1175,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":1.8,"fail":null,"sha":"8467fa5be2998e04","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k3_w5_rep2":{"T":2.7302,"U":0.7756,"gp":768127.0523,"ovh":0.0192,"sends":256,"retx":5,"to":5,"spur":5,"spi":5,"rtt":48.8892,"rttmin":48.454,"rttmax":81.616,"ok":false,"late":0.0771,"ackc":0,"rcvc":0,"dup":5,"disc":0,"drops":{"rev_ACK_rule":5},"sumrto":1.8,"fail":null,"sha":"8467fa5be2998e04","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w1":{"T":114.6963,"U":0.0185,"gp":18284.3893,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.6569,"rttmin":48.484,"rttmax":56.916,"ok":true,"late":17.3958,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":102.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w2":{"T":12.4428,"U":0.1702,"gp":168542.9948,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.6258,"rttmin":48.478,"rttmax":56.812,"ok":true,"late":0.1052,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":12.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w3":{"T":5.583,"U":0.3793,"gp":375635.036,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.6779,"rttmin":48.475,"rttmax":65.076,"ok":true,"late":9.6424,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":7.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w4":{"T":4.5461,"U":0.4658,"gp":461304.1798,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.9627,"rttmin":48.463,"rttmax":73.343,"ok":true,"late":0.9503,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":5.0,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w5":{"T":3.1328,"U":0.676,"gp":669414.1407,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":48.9187,"rttmin":48.47,"rttmax":81.579,"ok":true,"late":0.0593,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":4.6,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w6":{"T":2.7649,"U":0.7659,"gp":758482.3063,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":50.2666,"rttmin":48.567,"rttmax":89.846,"ok":true,"late":0.1147,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":4.2,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w7":{"T":2.7458,"U":0.7712,"gp":763768.3207,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":58.5675,"rttmin":48.561,"rttmax":98.103,"ok":true,"late":0.0153,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.8,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w8":{"T":2.7284,"U":0.7761,"gp":768625.916,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":66.9053,"rttmin":48.51,"rttmax":106.363,"ok":true,"late":2.6539,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.4,"fail":null,"sha":"b2c14135bd8cb46c","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w9":{"T":2.3339,"U":0.9073,"gp":898568.1367,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":74.4694,"rttmin":48.544,"rttmax":114.623,"ok":false,"late":0.088,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.4,"fail":null,"sha":"d8b9e40d7eca08b0","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}},"alt/exp5/sr_k4_w9_rep2":{"T":2.3338,"U":0.9074,"gp":898604.3291,"ovh":0.034,"sends":256,"retx":9,"to":9,"spur":9,"spi":9,"rtt":74.4676,"rttmin":48.548,"rttmax":114.643,"ok":false,"late":4.1855,"ackc":0,"rcvc":0,"dup":9,"disc":0,"drops":{"rev_ACK_rule":9},"sumrto":3.4,"fail":null,"sha":"d8b9e40d7eca08b0","edup":{"fwd":0,"rev":0},"ecor":{"fwd":0,"rev":0},"ehold":{"fwd":0,"rev":0}}},"rtt":{"exp1/sr_w32":{"pts":[[48.6,48.555,48.55,200.0],[56.8,56.788,49.58,200.0],[65.1,65.059,51.52,200.0],[73.4,73.326,54.24,200.0],[81.6,81.551,57.66,200.0],[89.9,89.838,61.68,200.0],[98.2,98.112,66.23,200.0],[106.4,106.368,71.25,200.0],[114.7,114.641,76.67,211.624],[122.9,122.871,82.45,229.858],[131.2,131.158,88.54,247.803],[139.5,139.423,94.9,265.232],[147.8,147.702,101.5,282.053],[156.1,155.963,108.31,298.186],[164.3,164.228,115.3,313.628],[172.6,172.475,122.44,328.37],[180.9,180.748,129.73,342.48],[189.2,189.02,137.14,355.992],[197.4,197.297,144.66,368.953],[205.7,205.556,152.27,381.385],[214.0,213.81,159.97,393.335],[222.3,222.09,167.73,404.882],[230.5,230.338,175.56,416.027],[238.8,238.614,183.44,426.848],[247.1,246.877,191.37,437.363],[249.3,null,null,437.363],[255.3,255.133,199.34,447.599],[257.6,null,null,447.599],[263.6,263.412,207.35,457.616],[265.8,null,null,457.616],[271.9,271.683,215.39,467.425],[273.9,null,null,467.425],[280.2,279.953,223.46,477.049],[282.3,null,null,477.049],[288.4,288.213,231.55,486.498],[290.6,null,null,486.498],[296.7,296.473,239.67,495.795],[298.9,null,null,495.795],[305.0,304.727,247.8,504.954],[307.0,null,null,504.954],[328.7,null,null,504.954],[354.6,null,null,504.954],[379.4,null,null,504.954],[404.2,264.717,249.92,459.695],[412.5,264.696,251.76,423.878],[420.8,264.691,253.38,395.392],[429.0,264.697,254.79,372.621],[437.3,264.706,256.03,354.315],[445.6,264.697,257.12,339.492],[453.9,264.699,258.06,327.428],[462.1,264.681,258.89,317.531],[470.4,264.69,259.62,309.395],[478.7,264.683,260.25,302.651],[487.0,264.697,260.81,297.054],[495.2,264.705,261.29,292.379],[503.5,264.692,261.72,288.431],[511.8,264.683,262.09,285.089],[528.3,272.976,263.45,291.587],[544.9,281.237,265.67,304.564],[561.4,289.515,268.65,321.664],[578.0,297.783,272.29,341.182],[594.5,306.056,276.51,361.942],[611.0,314.341,281.24,383.14],[627.6,322.624,286.42,404.22],[644.1,330.873,291.97,424.783],[652.4,330.869,296.83,435.339],[669.0,339.156,302.12,448.324],[677.2,339.19,306.76,453.473],[685.5,339.167,310.81,453.254],[702.0,347.393,315.38,458.8],[710.3,347.412,319.39,458.979],[718.6,347.431,322.89,455.631],[735.1,355.688,326.99,459.343],[743.4,355.698,330.58,458.55],[751.7,355.71,333.72,454.829],[760.0,355.73,336.47,449.313],[768.2,355.733,338.88,442.771],[776.5,355.722,340.98,435.746],[781.0,null,null,435.746],[781.0,null,null,435.746],[781.4,null,null,435.746],[781.4,null,null,435.746],[784.8,355.743,342.83,428.659],[784.8,null,null,428.659],[785.2,null,null,428.659],[788.8,null,null,428.659],[793.0,null,null,857.318],[793.0,null,null,857.318],[797.3,null,null,428.659],[820.9,null,null,428.659],[851.0,null,null,428.659],[884.1,null,null,857.318],[900.5,322.558,340.3,424.939],[908.8,314.272,337.04,426.549],[917.1,306.0,333.16,431.335],[925.3,297.736,328.73,437.79],[933.6,289.465,323.83,444.886],[941.9,289.438,319.53,444.71],[950.2,281.191,314.74,446.958],[958.4,281.155,310.54,443.285],[966.7,281.164,306.87,435.8],[975.0,272.9,302.62,433.286],[983.2,272.874,298.9,426.648],[991.5,272.891,295.65,417.471],[999.8,264.612,291.77,414.174],[1008.0,264.624,288.38,407.327],[1016.3,264.62,285.41,398.377],[1024.6,264.645,282.81,388.302],[1032.9,264.675,280.55,377.8],[1041.2,264.656,278.56,367.389],[1090.8,305.951,281.98,375.998],[1132.2,339.125,289.13,416.779],[1148.8,347.467,296.42,450.499],[1157.1,347.466,302.8,469.408],[1165.2,347.367,308.37,477.894],[1181.8,355.638,314.28,488.689],[1190.1,355.61,319.45,491.584],[1198.3,355.621,323.97,489.247],[1215.0,363.965,328.97,492.925],[1223.2,363.926,333.34,491.264],[1231.5,363.991,337.17,486.268],[1239.7,363.937,340.51,479.108],[1256.3,372.193,344.47,480.098],[1264.5,372.223,347.94,477.409],[1272.8,372.261,350.98,472.4],[1281.1,372.303,353.65,466.031],[1289.3,372.242,355.97,458.854],[1297.6,372.291,358.01,451.492],[1305.9,372.229,359.79,444.116],[1314.1,372.275,361.35,437.081],[1322.4,372.251,362.71,430.412],[1330.7,372.276,363.91,424.246],[1339.0,372.278,364.95,418.578],[1347.2,372.275,365.87,413.408],[1355.5,372.279,366.67,408.734],[1363.8,372.261,367.37,404.508],[1372.0,372.27,367.98,400.736],[1380.3,372.257,368.52,397.357],[1388.6,372.264,368.98,394.363],[1396.8,372.203,369.39,391.639],[1405.1,372.177,369.74,389.215],[1409.0,null,null,778.43],[1421.7,330.891,364.88,418.334],[1430.0,297.748,356.49,463.711],[1438.2,289.427,348.11,495.585],[1446.5,289.43,340.77,510.056],[1454.8,289.526,334.37,512.575],[1463.1,281.284,327.73,514.469],[1471.3,281.251,321.92,508.454],[1479.6,281.262,316.84,497.397],[1487.9,272.933,311.35,490.674],[1496.2,272.994,306.56,479.405],[1504.4,272.941,302.35,465.605],[1512.7,272.982,298.68,450.493],[1521.0,264.678,294.43,442.294],[1529.3,264.739,290.72,431.31],[1537.6,264.755,287.47,418.882],[1545.8,264.72,284.63,405.94],[1554.1,264.774,282.15,392.987],[1562.4,264.719,279.97,380.528],[1570.6,264.77,278.07,368.688],[1578.9,264.742,276.4,357.695],[1587.1,264.713,274.94,347.601],[1595.4,264.736,273.67,338.367],[1603.7,264.725,272.55,330.016],[1612.0,264.725,271.57,322.495],[1620.2,264.719,270.71,315.759],[1628.5,264.732,269.97,309.733],[1636.8,264.734,269.31,304.37],[1645.1,264.747,268.74,299.6],[1653.3,264.741,268.24,295.386],[1661.6,264.73,267.8,291.673],[1669.9,264.74,267.42,288.385],[1686.4,273.001,268.12,289.423],[1694.7,273.001,268.73,289.59],[1703.0,272.986,269.26,289.165],[1711.2,272.978,269.72,288.371],[1719.5,273.014,270.14,287.41],[1727.8,273.005,270.49,286.319],[1736.1,272.999,270.81,285.18],[1744.4,273.035,271.09,284.093],[1752.6,272.996,271.32,282.99],[1760.9,272.947,271.53,281.898],[1769.2,272.996,271.71,280.958],[1777.4,272.986,271.87,280.08],[1785.7,272.985,272.01,279.282],[1794.0,273.042,272.14,278.625],[1802.2,272.975,272.24,277.944],[1810.5,272.961,272.33,277.326],[1818.8,272.987,272.41,276.814],[1827.1,272.992,272.49,276.363],[1835.4,272.986,272.55,275.956],[1843.6,272.959,272.6,275.565],[1851.9,273.011,272.65,275.286],[1860.1,272.979,272.69,274.995],[1868.3,272.891,272.72,274.643],[1876.7,272.971,272.75,274.446],[1884.9,272.918,272.77,274.212],[1893.1,272.896,272.79,273.993],[1901.4,272.905,272.8,273.825],[1909.7,272.905,272.81,273.686],[1918.0,272.892,272.82,273.556],[1926.3,272.92,272.84,273.481],[1934.5,272.943,272.85,273.441],[1942.8,272.922,272.86,273.375],[1951.1,264.628,271.83,280.447],[1959.3,264.622,270.93,284.599],[1967.6,264.628,270.14,286.694],[1975.9,264.634,269.45,287.375],[1984.2,264.687,268.86,287.064],[1992.4,264.619,268.33,286.22],[2000.7,264.606,267.86,285.003],[2009.0,264.596,267.45,283.576],[2017.2,264.611,267.1,282.033],[2025.5,264.643,266.79,280.447],[2033.8,264.606,266.52,278.946],[2042.0,264.591,266.28,277.525],[2050.3,264.624,266.07,276.16],[2058.6,264.559,265.88,274.96],[2066.9,264.617,265.72,273.797],[2075.1,264.617,265.59,272.747],[2083.5,264.664,265.47,271.763],[2091.8,264.654,265.37,270.904],[2100.0,264.634,265.28,270.162],[2108.3,264.738,265.21,269.412],[2116.6,264.671,265.14,268.832],[2124.9,264.715,265.09,268.283],[2133.1,264.808,265.05,267.73],[2141.4,264.687,265.01,267.381],[2149.6,264.682,264.97,267.073],[2157.9,264.728,264.94,266.755],[2166.1,264.697,264.91,266.511],[2174.4,264.693,264.88,266.297],[2182.7,264.706,264.86,266.095],[2191.0,264.684,264.84,265.939],[2199.2,264.685,264.82,265.796],[2207.5,264.687,264.8,265.666],[2215.8,264.702,264.79,265.537],[2224.1,264.738,264.78,265.394],[2232.3,264.747,264.78,265.273],[2240.7,264.817,264.78,265.193],[2248.9,264.703,264.77,265.16],[2257.2,264.764,264.77,265.071],[2265.4,264.759,264.77,265.008],[2273.7,264.723,264.76,264.99],[2282.0,264.721,264.76,264.971],[2290.2,264.713,264.75,264.958],[2298.5,264.735,264.75,264.923],[2306.9,264.825,264.76,264.963],[2315.1,264.727,264.76,264.942],[2323.4,264.829,264.77,264.977],[2331.7,264.784,264.77,264.945],[2339.9,264.764,264.77,264.904],[2348.2,264.731,264.76,264.901],[2356.5,264.716,264.76,264.907],[2364.8,264.762,264.76,264.876]],"to":[249.3,257.6,265.8,273.9,282.3,290.6,298.9,307.0,328.7,354.6,379.4,781.0,781.0,781.4,781.4,784.8,785.2,788.8,793.0,793.0,797.3,820.9,851.0,884.1,1409.0]},"exp3/sw_d200_s1":{"pts":[[395.0,394.987,394.99,1184.961],[808.1,413.069,397.25,1007.81],[1230.3,422.179,400.36,883.217],[1653.1,422.737,403.16,787.674],[2093.2,440.141,407.78,733.149],[2479.9,386.649,405.14,670.299],[2884.7,404.8,405.1,604.308],[3300.7,416.041,406.47,566.816],[3692.4,391.599,404.61,539.738],[4080.5,388.155,402.55,520.352],[4492.4,411.846,403.71,501.358],[4896.9,404.459,403.81,477.786],[5317.3,420.435,405.88,477.998],[5733.9,416.537,407.22,471.953],[6160.8,426.865,409.67,477.874],[6562.8,402.041,408.72,467.501],[6982.4,419.6,410.08,465.047],[7398.0,415.511,410.76,457.416],[7810.5,412.529,410.98,447.744],[8213.1,402.612,409.93,445.874],[8649.4,436.303,413.23,466.555],[9041.4,391.962,410.57,471.833],[9439.3,397.828,408.98,467.667],[9842.9,403.58,408.3,457.719],[10236.1,393.197,406.42,458.583],[10639.0,402.881,405.97,448.633],[11041.1,402.115,405.49,441.344],[11469.1,427.981,408.3,457.682],[11881.3,412.168,408.79,449.686],[12265.9,384.575,405.76,460.645],[12692.6,426.767,408.39,470.557],[13093.5,400.818,407.44,461.636],[13510.4,416.905,408.62,458.736],[13941.4,431.018,411.42,471.402],[14320.1,378.689,407.33,485.048],[14699.1,378.939,403.78,490.461],[15103.3,404.183,403.83,469.243],[15492.3,389.005,401.98,465.864],[15892.9,400.582,401.8,451.114],[16326.4,433.448,405.76,474.386],[16712.1,385.707,403.25,474.775],[17109.3,397.258,402.5,462.14],[17504.8,395.411,401.62,453.437],[17932.9,428.166,404.94,470.35],[18328.3,395.323,403.73,462.407],[18769.1,440.851,408.37,489.495],[19201.2,432.09,411.34,495.896],[19593.9,392.621,409.0,491.134],[19969.6,375.718,404.84,499.721],[20356.3,386.65,402.56,491.915],[20751.0,394.769,401.59,476.399],[21159.2,408.11,402.41,465.031],[21565.7,406.488,402.92,453.968],[21977.0,411.357,403.97,450.701],[22402.2,425.106,406.61,462.796],[22810.1,407.93,406.78,450.232],[23240.1,429.973,409.68,465.463],[23651.9,411.814,409.94,453.921],[24049.5,397.561,408.4,453.762],[24455.5,406.048,408.1,444.475],[24878.1,422.537,409.91,451.621],[25274.4,396.273,408.2,453.122],[25686.2,411.805,408.65,445.945],[26122.1,435.866,412.05,467.236],[26540.5,418.376,412.84,460.553],[26948.8,408.303,412.28,452.6],[27369.1,420.278,413.28,451.52],[27795.3,426.177,414.89,456.472],[28175.4,380.062,410.54,476.55],[28574.1,398.739,409.06,470.369],[28993.8,419.691,410.39,467.001],[29397.4,403.534,409.53,458.847],[29801.6,404.189,408.87,451.195],[30230.0,428.442,411.31,462.636],[30626.1,396.009,409.4,463.196],[31023.9,397.825,407.95,459.874],[31424.0,399.993,406.96,453.858],[31840.3,416.357,408.13,452.708],[32280.0,439.688,412.08,477.064],[32670.0,389.917,409.31,480.207],[33056.8,386.774,406.49,482.198],[33454.8,397.991,405.43,470.708],[33882.3,427.462,408.18,479.177],[34283.8,401.462,407.34,467.308],[34711.5,427.713,409.89,475.234],[35093.3,381.775,406.37,483.497],[35482.4,389.106,404.22,479.326],[35902.9,420.452,406.25,478.814],[36285.0,382.056,403.22,481.838],[36715.0,430.031,406.57,492.344],[37120.1,405.067,406.38,472.219],[37538.9,418.753,407.93,469.675],[37945.4,406.422,407.74,455.559],[38381.2,435.789,411.25,475.157],[38792.4,411.219,411.24,459.205],[39189.7,397.254,409.5,459.457],[39602.9,413.144,409.95,451.071],[39983.2,380.257,406.24,466.774],[40379.9,396.74,405.05,459.953],[40781.8,401.919,404.66,448.969],[41189.6,407.741,405.05,441.357],[41612.5,422.908,407.28,452.375],[42052.7,440.183,411.39,478.118],[42461.8,409.086,411.1,463.454],[42854.1,392.218,408.74,466.891],[43275.1,420.967,410.27,466.106],[43687.6,412.55,410.56,454.712],[44099.2,411.493,410.67,444.727],[44496.1,396.973,408.96,448.201],[44933.0,436.824,412.44,469.737],[45359.8,426.778,414.24,471.54],[45781.3,421.506,415.14,465.394],[46160.6,379.218,410.65,484.267],[46555.9,395.325,408.74,479.275],[46982.2,426.271,410.93,481.366],[47406.3,424.052,412.57,478.52],[47842.8,436.566,415.57,489.029],[48255.8,412.942,415.24,472.962],[48693.1,437.267,417.99,483.312],[49075.8,382.682,413.58,497.88],[49486.3,410.535,413.2,479.469],[49897.0,410.649,412.88,465.133],[50305.0,407.979,412.27,456.359],[50725.6,420.574,413.31,454.681],[51132.7,407.072,412.53,449.792],[51523.2,390.439,409.77,459.802],[51921.5,398.298,408.33,457.328],[52353.5,431.982,411.29,471.685],[52760.3,406.737,410.72,460.568],[53175.4,415.049,411.26,452.977],[53581.2,405.801,410.58,447.325],[53990.6,409.43,410.43,439.143],[54369.6,378.999,406.51,459.472],[54811.8,442.161,410.96,486.343],[55217.6,405.715,410.31,472.089],[55638.0,420.355,411.56,467.948],[56014.2,376.185,407.14,484.807],[56417.4,403.18,406.65,468.856],[56820.0,402.619,406.14,456.826],[57233.6,413.531,407.07,452.468],[57632.8,399.176,406.08,448.021],[58027.8,394.965,404.69,447.26],[58431.4,403.615,404.56,437.558],[58838.8,407.373,404.91,432.477],[59256.2,417.382,406.47,439.618],[59637.8,381.529,403.35,453.151],[60077.1,439.292,407.84,481.136],[60485.4,408.198,407.89,463.212],[60882.1,396.708,406.49,459.163],[61313.7,431.639,409.63,474.287],[61715.1,401.29,408.59,465.424],[62107.9,392.78,406.61,465.05],[62507.2,399.322,405.7,456.822],[62912.3,405.074,405.62,444.592],[63334.5,422.098,407.68,453.383],[63754.1,419.642,409.18,455.412],[64185.3,431.115,411.92,468.532],[64558.5,373.247,407.09,488.218],[64960.1,401.509,406.39,472.815],[65361.1,401.037,405.72,460.892],[65799.7,438.532,409.82,484.012],[66212.5,412.839,410.2,468.859],[66625.3,412.763,410.52,457.079],[67036.6,411.221,410.61,446.229],[67443.2,406.631,410.11,440.802],[67837.8,394.553,408.17,446.741],[68255.3,417.425,409.32,447.515],[68658.1,402.803,408.51,443.671],[69062.4,404.232,407.97,438.622],[69476.5,414.101,408.74,437.853],[69890.8,414.311,409.44,436.843],[70284.0,393.179,407.4,444.216],[70691.2,407.178,407.38,435.21],[71088.2,396.96,406.07,437.365],[71498.3,410.011,406.57,433.972],[71889.7,391.4,404.67,440.39],[72295.0,405.279,404.75,432.145],[72695.6,400.56,404.22,428.958],[73117.5,421.806,406.42,442.556],[73501.4,383.971,403.61,453.165],[73885.3,383.865,401.15,458.059],[74268.0,382.67,398.84,459.997],[74666.2,398.2,398.76,445.263],[75075.8,409.556,400.11,445.786],[75479.4,403.583,400.54,438.277],[75899.4,419.901,402.96,450.623],[76311.1,411.77,404.06,448.617],[76719.3,408.093,404.57,442.013],[77166.3,446.967,409.87,480.352],[77589.9,423.585,411.58,478.164],[78021.2,431.234,414.04,483.628],[78432.3,411.104,413.67,468.797],[78849.1,416.789,414.06,458.524],[79259.3,410.207,413.58,450.78],[79670.3,410.972,413.25,443.761],[80069.1,398.718,411.44,448.852],[80511.5,442.38,415.3,474.31],[80912.6,401.099,413.53,471.988],[81334.8,422.125,414.6,467.044],[81708.4,373.622,409.48,489.792],[82112.7,404.272,408.83,474.272],[82540.0,427.217,411.13,478.597],[82936.5,396.541,409.3,474.493],[83321.7,385.137,406.28,479.343],[83717.2,395.437,404.93,470.569],[84156.5,439.303,409.22,492.831],[84568.0,411.508,409.51,474.498],[84969.9,401.836,408.55,464.966],[85364.3,394.406,406.78,463.239],[85754.0,389.626,404.64,464.137],[86156.2,402.201,404.33,451.395],[86557.0,400.749,403.89,442.766],[86980.0,422.998,406.27,454.547],[87405.9,425.857,408.72,464.509],[87815.4,409.515,408.82,451.454],[88233.9,418.412,410.02,451.586],[88642.7,408.826,409.87,442.239],[89070.5,427.761,412.11,454.273],[89510.6,440.006,415.59,475.118],[89917.9,407.328,414.56,467.47],[90302.4,384.483,410.8,480.562],[90720.9,418.499,411.76,471.781],[91116.7,395.79,409.77,470.754],[91516.3,399.584,408.49,464.417],[91951.4,435.066,411.82,480.33],[92367.4,415.98,412.34,467.886],[92788.3,420.786,413.39,463.505],[93212.2,423.949,414.71,462.853],[93619.4,407.136,413.76,457.447],[94004.3,384.913,410.16,471.772],[94412.5,408.139,409.91,458.135],[94808.1,395.587,408.12,458.607],[95236.4,428.301,410.64,468.692],[95618.0,381.518,407.0,479.66],[96047.1,429.123,409.76,486.384],[96449.0,401.824,408.77,474.177],[96881.1,432.077,411.69,484.044],[97293.3,412.166,411.75,466.495],[97699.3,406.049,411.03,457.792],[98112.5,413.164,411.3,448.499],[98534.2,421.678,412.6,450.875],[98950.8,416.577,413.09,445.783],[99396.5,445.666,417.17,474.254],[99805.4,408.827,416.12,467.279],[100205.9,400.529,414.17,468.135],[100616.1,410.099,413.66,458.211],[101015.9,399.803,411.93,459.203],[101408.6,392.67,409.52,464.24],[101809.2,400.592,408.41,458.377],[102235.4,426.17,410.63,465.867],[102671.6,436.14,413.82,480.758],[103105.7,434.085,416.35,486.824],[103525.9,420.186,416.83,473.521],[103941.5,415.546,416.67,460.472],[104319.7,378.223,411.86,483.162],[104749.5,429.795,414.11,485.51]],"to":[]},"exp3/sr_w64_d20_s1":{"pts":[[47.1,47.053,47.05,200.0],[57.1,57.122,48.31,200.0],[66.3,66.311,50.56,200.0],[74.7,74.635,53.57,200.0],[84.7,84.625,57.45,200.0],[87.6,87.561,61.22,200.0],[97.7,97.629,65.77,200.0],[107.1,107.011,70.92,200.0],[112.9,112.831,76.16,211.694],[120.8,120.732,81.73,227.952],[131.5,131.393,87.94,247.265],[139.1,138.999,94.32,264.875],[148.9,148.775,101.13,283.496],[156.7,156.665,108.07,300.382],[166.1,165.969,115.31,317.439],[171.8,171.743,122.36,330.395],[181.9,181.759,129.79,345.208],[189.7,189.621,137.27,358.666],[197.7,197.606,144.81,371.198],[205.0,204.883,152.32,382.184],[216.7,216.55,160.35,396.978],[220.4,220.32,167.84,405.29],[229.4,229.238,175.52,414.997],[238.2,238.085,183.34,425.515],[245.5,245.353,191.09,434.737],[247.8,null,null,434.737],[254.7,254.586,199.03,445.257],[257.7,null,null,445.257],[262.9,262.753,206.99,455.391],[267.4,null,null,455.391],[273.8,273.627,215.32,468.255],[274.9,null,null,468.255],[280.5,280.301,223.44,478.122],[285.8,null,null,478.122],[286.0,285.815,231.24,484.619],[288.4,null,null,484.619],[298.5,298.27,239.62,496.682],[298.5,null,null,496.682],[304.2,303.957,247.66,504.796],[308.0,null,null,504.796],[314.0,313.823,255.93,514.944],[323.7,323.471,264.37,526.172],[325.0,null,null,526.172],[326.7,326.494,272.14,530.607],[335.0,334.784,279.97,536.466],[345.8,345.561,288.17,546.132],[349.4,null,null,546.132],[352.6,352.317,296.19,553.808],[361.9,361.665,304.37,563.065],[373.6,373.296,312.99,575.931],[377.1,376.824,320.97,582.011],[379.5,null,null,582.011],[386.5,386.236,329.13,590.178],[394.6,394.31,337.27,598.247],[405.2,null,null,598.247],[406.1,405.844,345.85,610.145],[411.2,410.851,353.97,617.202],[423.9,423.642,362.68,629.774],[431.4,431.043,371.23,639.909],[432.8,null,null,639.909],[435.7,435.385,379.25,644.918],[442.3,441.943,387.08,649.035],[451.6,451.311,395.11,655.804],[458.5,null,null,655.804],[460.7,460.388,403.27,664.068],[470.3,470.005,411.61,673.945],[478.4,478.094,419.92,683.153],[483.7,null,null,683.153],[487.2,486.826,428.29,692.612],[496.8,496.486,436.81,703.256],[503.4,503.026,445.09,711.137],[503.4,null,null,711.137],[513.9,513.504,453.64,721.593],[520.3,519.96,461.93,729.215],[527.2,526.798,470.04,735.371],[527.2,null,null,735.371],[536.3,535.943,478.28,743.181],[546.2,545.795,486.72,752.913],[549.3,null,null,752.913],[551.9,551.512,494.82,759.259],[561.7,561.284,503.12,767.925],[571.6,null,null,767.925],[572.4,571.921,511.72,779.121],[587.7,null,null,779.121],[616.4,null,null,779.121],[627.4,null,null,779.121],[644.7,null,null,779.121],[665.9,null,null,779.121],[681.5,null,null,779.121],[700.1,null,null,779.121],[718.7,null,null,779.121],[744.2,null,null,779.121],[758.9,null,null,779.121],[771.3,null,null,779.121],[795.6,null,null,779.121],[809.3,null,null,779.121],[830.0,null,null,779.121],[850.0,null,null,779.121],[857.9,null,null,779.121],[871.9,null,null,779.121],[893.5,null,null,779.121],[907.1,null,null,779.121],[925.6,null,null,779.121],[950.0,null,null,779.121],[959.4,null,null,779.121],[978.8,null,null,779.121],[993.2,null,null,779.121],[1016.7,null,null,1558.242],[1028.4,null,null,1558.242],[1049.5,625.57,525.95,840.349],[1057.5,626.157,538.48,874.478],[1074.0,638.302,550.96,902.779],[1080.7,638.379,561.89,913.172],[1089.7,638.036,571.4,911.02],[1107.0,646.291,580.76,910.364],[1116.1,645.781,588.89,901.107],[1123.5,645.017,595.91,886.194],[1137.3,650.156,602.69,874.652],[1151.9,655.08,609.24,865.601],[1166.3,662.856,615.94,861.831],[1170.1,656.26,620.98,845.718],[1181.1,660.764,625.95,834.291],[1198.7,671.501,631.65,833.448],[1205.5,669.181,636.34,825.224],[1213.4,667.187,640.19,812.707],[1231.2,679.239,645.07,813.504],[1240.4,678.73,649.28,809.259],[1259.2,686.8,653.97,811.473],[1264.3,685.41,657.9,807.466],[1271.5,685.271,661.32,800.865],[1288.5,692.848,665.26,801.446],[1295.9,691.415,668.53,796.821],[1304.8,696.686,672.05,796.422],[1323.7,705.352,676.21,802.792],[1341.1,712.423,680.74,811.883],[1343.6,708.225,684.18,810.018],[1354.7,710.989,687.53,808.722],[1374.9,720.539,691.65,815.561],[1380.6,721.221,695.35,817.848],[1397.0,729.128,699.57,825.224],[1404.8,728.424,703.18,826.269],[1422.4,736.185,707.3,832.629],[1429.2,732.339,710.43,829.462],[1446.9,746.745,714.97,840.555],[1455.2,747.097,718.99,845.299],[1461.4,743.908,722.1,841.756],[1478.3,749.595,725.54,842.771],[1487.9,753.451,729.03,844.864],[1504.0,758.634,732.73,849.211],[1511.7,762.823,736.49,853.946],[1522.1,764.213,739.96,855.77],[1534.9,765.54,743.15,855.598],[1552.9,779.169,747.66,868.004],[1562.4,769.848,750.43,862.883],[1587.4,778.095,753.89,865.893],[1595.3,769.012,755.78,854.906],[1613.4,770.409,757.61,846.583],[1637.5,779.552,760.35,849.027],[1653.4,768.028,761.31,835.495],[1673.1,777.725,763.36,835.415],[1687.6,780.546,765.51,836.734],[1691.2,772.963,766.44,827.313],[1713.0,779.103,768.02,826.339],[1718.2,777.531,769.21,822.455],[1734.5,null,null,1644.91],[1747.3,null,null,1644.91],[1751.8,null,null,1644.91],[1761.4,null,null,1644.91],[1774.7,null,null,1644.91],[1792.1,null,null,822.455],[1810.5,null,null,822.455],[1818.7,802.016,773.31,846.048],[1821.2,null,null,846.048],[1854.9,805.363,777.32,863.921],[1859.9,802.369,780.45,870.451],[1865.9,791.846,781.88,860.771],[1877.6,796.89,783.75,857.939],[1883.5,793.862,785.02,850.766],[1892.2,785.209,785.04,834.546],[1904.0,787.884,785.4,825.369],[1910.4,786.946,785.59,817.12],[1919.1,781.769,785.11,812.58],[1927.7,775.768,783.94,813.889],[1934.3,768.05,781.96,820.309],[1940.4,770.219,780.49,820.992],[1950.9,769.836,779.16,820.188],[1958.0,759.25,776.67,827.35],[1969.5,763.989,775.08,825.776],[1973.1,759.719,773.16,826.548],[1986.1,754.961,770.89,829.129],[1991.7,751.231,768.43,831.769],[2003.0,743.797,765.35,837.49],[2009.2,744.899,762.8,837.352],[2016.9,745.46,760.63,833.881],[2025.9,737.444,757.73,835.854],[2035.0,739.107,755.4,832.619],[2042.8,737.995,753.23,828.546],[2054.0,730.372,750.37,829.714],[2058.6,717.486,746.26,838.651],[2066.0,722.456,743.28,836.381],[2075.3,720.604,740.45,832.952],[2082.5,707.599,736.34,838.569],[2090.1,709.408,732.98,836.581],[2099.1,702.095,729.12,837.7],[2109.9,705.149,726.12,831.525],[2119.2,696.776,722.45,830.849],[2127.4,698.144,719.41,825.019],[2134.2,687.25,715.39,826.761],[2142.1,686.851,711.83,823.893],[2146.5,685.101,708.48,819.26],[2160.0,681.69,705.14,815.011],[2168.6,680.7,702.08,808.923],[2173.8,669.863,698.05,810.403],[2182.5,670.725,694.64,806.229],[2192.1,669.942,691.55,799.94],[2202.3,667.402,688.53,793.972],[2207.3,654.373,684.26,797.501],[2218.3,655.847,680.71,794.055],[2223.7,636.272,675.16,804.602],[2230.3,635.026,670.14,807.354],[2240.5,627.086,664.76,810.722],[2247.2,609.673,657.87,822.43],[2256.6,603.159,651.03,829.164],[2263.6,590.536,643.47,837.566],[2272.6,584.906,636.15,840.287],[2282.8,591.586,630.58,828.246],[2287.5,574.518,623.57,827.884],[2297.9,579.72,618.09,815.176],[2314.2,579.518,613.27,799.656],[2339.7,586.883,609.97,776.147],[2346.5,586.426,607.03,755.204],[2373.7,598.264,605.93,725.828],[2389.1,595.97,604.69,704.571],[2398.3,594.662,603.43,688.372],[2413.5,594.74,602.35,674.744],[2431.0,595.821,601.53,662.355],[2440.5,595.102,600.73,652.775],[2446.6,591.665,599.59,647.693],[2457.1,597.23,599.3,637.738],[2463.0,597.113,599.03,630.041],[2471.3,593.773,598.37,626.883],[2478.4,594.875,597.93,622.812],[2491.3,599.064,598.07,617.865],[2495.9,591.871,597.3,618.345],[2506.0,595.578,597.08,614.589],[2510.6,591.482,596.38,615.114],[2522.5,594.784,596.18,611.831],[2528.2,593.912,595.9,609.906],[2537.8,597.45,596.09,608.149],[2547.3,596.303,596.12,605.371],[2556.1,598.137,596.37,605.328],[2562.8,593.268,595.98,605.804],[2571.1,597.992,596.23,605.609],[2580.8,594.678,596.04,604.627],[2589.7,598.043,596.29,604.734],[2596.6,593.666,595.96,604.919]],"to":[247.8,257.7,267.4,274.9,285.8,288.4,298.5,308.0,325.0,349.4,379.5,405.2,432.8,458.5,483.7,503.4,527.2,549.3,571.6,587.7,616.4,627.4,644.7,665.9,681.5,700.1,718.7,744.2,758.9,771.3,795.6,809.3,830.0,850.0,857.9,871.9,893.5,907.1,925.6,950.0,959.4,978.8,993.2,1016.7,1028.4,1734.5,1747.3,1751.8,1761.4,1774.7,1792.1,1810.5,1821.2]},"exp2/gbn_loss0.10_s1":{"pts":[[48.5,48.516,48.52,200.0],[56.8,56.762,49.55,200.0],[65.0,65.016,51.48,200.0],[73.3,73.276,54.2,200.0],[81.6,81.563,57.62,200.0],[89.9,89.812,61.65,200.0],[98.1,98.088,66.2,200.0],[106.4,106.347,71.22,200.0],[114.7,114.611,76.64,211.616],[123.0,122.877,82.42,229.884],[362.7,null,null,459.768],[641.8,null,null,459.768],[1107.3,null,null,919.536],[1395.1,null,null,459.768],[1698.7,null,null,459.768],[2097.5,null,null,459.768],[2402.8,null,null,459.768],[2715.6,null,null,459.768],[3003.9,null,null,459.768],[3303.6,null,null,459.768],[3593.9,null,null,459.768],[3875.1,null,null,459.768],[4056.0,132.29,88.66,249.119],[4305.2,null,null,498.238],[4486.2,132.347,94.12,258.154],[4494.5,132.361,98.9,260.168],[4502.7,132.336,103.08,257.468],[4511.0,132.372,106.74,251.826],[4519.3,132.345,109.94,244.36],[4527.5,132.358,112.74,235.975],[4768.3,null,null,471.95],[5068.5,null,null,471.95],[5249.4,132.347,115.19,227.221],[5257.7,132.346,117.34,218.511],[5265.9,132.356,119.21,210.114],[5274.2,132.383,120.86,202.203],[5282.5,132.358,122.3,200.0],[5290.8,132.334,123.55,200.0],[5497.1,null,null,400.0],[5678.0,132.352,124.65,200.0],[5686.3,132.396,125.62,200.0],[5694.6,132.365,126.46,200.0],[5702.8,132.372,127.2,200.0],[5711.1,132.385,127.85,200.0],[5719.4,132.357,128.41,200.0],[5727.7,132.324,128.9,200.0],[5735.9,132.36,129.33,200.0],[5744.2,132.358,129.71,200.0],[5950.9,null,null,400.0],[6237.3,null,null,400.0],[6580.6,null,null,400.0],[6848.5,null,null,400.0],[7029.4,132.209,130.02,200.0],[7037.6,132.314,130.31,200.0],[7045.9,132.288,130.56,200.0],[7054.2,132.332,130.78,200.0],[7062.5,132.371,130.98,200.0],[7070.8,132.382,131.15,200.0],[7079.0,132.354,131.3,200.0],[7087.3,132.37,131.44,200.0],[7095.6,132.402,131.56,200.0],[7103.8,132.338,131.66,200.0],[7112.1,132.356,131.74,200.0],[7120.3,132.337,131.82,200.0],[7128.7,132.405,131.89,200.0],[7136.9,132.292,131.94,200.0],[7145.2,132.386,132.0,200.0],[7153.5,132.396,132.05,200.0],[7161.8,132.404,132.09,200.0],[7170.1,132.458,132.14,200.0],[7178.4,132.431,132.17,200.0],[7386.3,null,null,400.0],[7567.2,132.207,132.18,200.0],[7575.6,132.3,132.19,200.0],[7583.8,132.304,132.21,200.0],[7592.1,132.228,132.21,200.0],[7600.4,132.353,132.23,200.0],[7608.6,132.254,132.23,200.0],[7617.0,132.375,132.25,200.0],[7625.2,132.315,132.26,200.0],[7633.5,132.286,132.26,200.0],[7641.8,132.356,132.27,200.0],[7650.0,132.284,132.27,200.0],[7658.3,132.344,132.28,200.0],[7666.6,132.358,132.29,200.0],[7674.8,132.377,132.3,200.0],[7683.1,132.387,132.31,200.0],[7691.4,132.398,132.32,200.0],[7699.6,132.356,132.33,200.0],[7707.9,132.253,132.32,200.0],[7716.2,132.341,132.32,200.0],[7724.4,132.344,132.32,200.0],[7732.7,132.261,132.32,200.0],[7933.9,null,null,400.0],[8215.6,null,null,400.0],[8548.7,null,null,400.0],[8847.9,null,null,400.0]],"to":[362.7,641.8,1107.3,1395.1,1698.7,2097.5,2402.8,2715.6,3003.9,3303.6,3593.9,3875.1,4305.2,4768.3,5068.5,5497.1,5950.9,6237.3,6580.6,6848.5,7386.3,7933.9,8215.6,8548.7,8847.9]},"alt/exp2/gbn_loss0.10_s1":{"pts":[[48.5,48.539,48.54,200.0],[56.8,56.795,49.57,200.0],[65.1,65.054,51.51,200.0],[73.3,73.321,54.23,200.0],[81.6,81.579,57.65,200.0],[89.9,89.85,61.68,200.0],[98.2,98.116,66.23,200.0],[106.4,106.398,71.25,200.0],[114.7,114.664,76.68,211.702],[123.0,122.909,82.46,229.956],[357.0,null,null,459.912],[870.5,null,null,919.824],[1794.5,null,null,1839.648],[3695.0,null,null,3679.296],[7451.8,null,null,7358.592],[14975.1,null,null,14717.184],[29774.4,null,null,29434.368],[59292.5,null,null,58868.736],[118219.4,null,null,60000.0],[178295.4,null,null,60000.0],[238357.8,null,null,60000.0],[298407.8,null,null,60000.0],[298588.7,132.334,88.69,249.192],[298847.9,null,null,498.384],[299028.9,132.299,94.14,258.125],[299037.1,132.277,98.91,260.03],[299045.4,132.335,103.09,257.354],[299053.7,132.358,106.75,251.716],[299062.0,132.351,109.95,244.279],[299070.2,132.362,112.75,235.913],[299308.7,null,null,471.826],[299842.0,null,null,943.652],[300023.0,132.336,115.2,227.157],[300031.2,132.291,117.33,218.398],[300039.5,132.274,119.2,209.939],[300047.9,132.341,120.84,202.037],[300056.1,132.294,122.28,200.0],[300064.3,132.251,123.52,200.0],[300274.3,null,null,400.0],[300455.4,132.063,124.59,200.0],[300463.7,131.946,125.51,200.0],[300472.0,132.24,126.35,200.0],[300480.2,132.191,127.08,200.0],[300488.5,132.258,127.73,200.0],[300496.7,132.203,128.29,200.0],[300505.0,132.299,128.79,200.0],[300513.3,132.294,129.23,200.0],[300521.6,132.349,129.62,200.0],[300731.6,null,null,400.0],[301218.6,null,null,800.0],[302160.9,null,null,1600.0],[303836.1,null,null,3200.0],[304017.2,132.26,129.95,200.0],[304025.4,132.126,130.22,200.0],[304033.7,132.136,130.46,200.0],[304042.0,132.311,130.69,200.0],[304050.2,132.191,130.88,200.0],[304058.5,132.282,131.05,200.0],[304066.8,132.234,131.2,200.0],[304075.1,132.305,131.34,200.0],[304083.4,132.329,131.46,200.0],[304091.6,132.256,131.56,200.0],[304099.9,132.344,131.66,200.0],[304108.1,132.333,131.74,200.0],[304116.4,132.299,131.81,200.0],[304124.7,132.28,131.87,200.0],[304132.9,132.273,131.92,200.0],[304141.2,132.345,131.97,200.0],[304149.5,132.293,132.01,200.0],[304157.8,132.351,132.06,200.0],[304166.0,132.377,132.1,200.0],[304367.3,null,null,400.0],[304548.4,132.254,132.12,200.0],[304556.6,132.283,132.14,200.0],[304564.9,132.224,132.15,200.0],[304573.2,132.344,132.17,200.0],[304581.5,132.374,132.2,200.0],[304589.7,132.337,132.22,200.0],[304598.0,132.314,132.23,200.0],[304606.2,132.258,132.23,200.0],[304614.5,132.224,132.23,200.0],[304622.7,132.22,132.23,200.0],[304631.0,132.224,132.23,200.0],[304639.3,132.217,132.23,200.0],[304647.6,132.285,132.23,200.0],[304655.9,132.323,132.25,200.0],[304664.1,132.354,132.26,200.0],[304672.5,132.438,132.28,200.0],[304680.8,132.391,132.29,200.0],[304689.0,132.366,132.3,200.0],[304697.3,132.357,132.31,200.0],[304705.5,132.313,132.31,200.0],[304713.8,132.319,132.31,200.0],[304922.9,null,null,400.0],[305412.1,null,null,800.0],[306353.0,null,null,1600.0],[308050.3,null,null,3200.0]],"to":[357.0,870.5,1794.5,3695.0,7451.8,14975.1,29774.4,59292.5,118219.4,178295.4,238357.8,298407.8,298847.9,299308.7,299842.0,300274.3,300731.6,301218.6,302160.9,303836.1,304367.3,304922.9,305412.1,306353.0,308050.3]}},"alias":{"exp5/sr_k3_w5":[{"retx":100,"seq":4,"rx":"RECV_NEW","as":108},{"retx":101,"seq":5,"rx":"RECV_NEW","as":109},{"retx":102,"seq":6,"rx":"RECV_DUP","as":102},{"retx":103,"seq":7,"rx":"RECV_DUP","as":103},{"retx":104,"seq":0,"rx":"RECV_DUP","as":104}],"exp5/sr_k3_w4":[{"retx":100,"seq":4,"rx":"RECV_DUP","as":100},{"retx":101,"seq":5,"rx":"RECV_DUP","as":101},{"retx":102,"seq":6,"rx":"RECV_DUP","as":102},{"retx":103,"seq":7,"rx":"RECV_DUP","as":103},{"retx":100,"seq":4,"rx":"RECV_DUP","as":100}],"exp5/gbn_k3_w8":[{"retx":100,"seq":4,"rx":"RECV_NEW","as":108},{"retx":101,"seq":5,"rx":"RECV_NEW","as":109},{"retx":102,"seq":6,"rx":"RECV_NEW","as":110},{"retx":103,"seq":7,"rx":"RECV_NEW","as":111},{"retx":104,"seq":0,"rx":"RECV_NEW","as":112},{"retx":105,"seq":1,"rx":"RECV_NEW","as":113},{"retx":106,"seq":2,"rx":"RECV_NEW","as":114},{"retx":107,"seq":3,"rx":"RECV_NEW","as":115}],"exp5/gbn_k3_w7":[{"retx":100,"seq":4,"rx":"RECV_DUP","as":100},{"retx":101,"seq":5,"rx":"RECV_DUP","as":101},{"retx":102,"seq":6,"rx":"RECV_DUP","as":102},{"retx":103,"seq":7,"rx":"RECV_DUP","as":103},{"retx":104,"seq":0,"rx":"RECV_DUP","as":104},{"retx":105,"seq":1,"rx":"RECV_DUP","as":105},{"retx":106,"seq":2,"rx":"RECV_DUP","as":106}]}};
+const NS='http://www.w3.org/2000/svg';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function txt(p,x,y,s,a={}){const e=el('text',Object.assign({x,y,class:'lbl'},a),p);if(a.fill)e.style.fill=a.fill;e.textContent=s;return e}
+function flow(p,attrs,delay){const e=el('line',Object.assign({class:'flow'},attrs),p);const L=Math.hypot(attrs.x2-attrs.x1,attrs.y2-attrs.y1);e.style.setProperty('--len',L);e.style.setProperty('--d',delay+'s');return e}
+
+/* TOC + reveal */
+(function(){
+  const toc=$('#toc');
+  $$('h2[id],h3[id]').forEach(h=>{const a=document.createElement('a');a.href='#'+h.id;a.textContent=h.textContent.replace(/^\d+(\.\d+)?\s*/,'');if(h.tagName==='H3')a.className='sub';toc.appendChild(a)});
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('vis')}),{threshold:.15});
+  $$('.reveal').forEach(x=>io.observe(x));
+  if(/[?&]all\b/.test(location.search))$$('.reveal').forEach(x=>x.classList.add('vis'));
+  { const f=new URLSearchParams(location.search).get('from'); const h=f&&document.getElementById(f);   /* ?from=id: start the page at a section (printing/review) */
+    if(h){ let e=h.previousElementSibling; while(e){ const q=e.previousElementSibling; e.style.display='none'; e=q; } } }
+  const nio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)$$('#toc a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-20% 0px -75% 0px'});
+  $$('h2[id],h3[id]').forEach(h=>nio.observe(h));
+})();
+
+/* Figure 1: what can go wrong */
+(function(){
+  const s=$('#figWrong'), C={d:cv('--data'),l:cv('--lost'),r:cv('--retx'),b:cv('--buf'),a:cv('--ack')};
+  const rows=[['lost',C.l],['corrupted',C.r],['duplicated',C.b],['reordered',C.d],['delayed',C.d]];
+  rows.forEach(([name,c],i)=>{
+    const x=20+i*150, y=40;
+    txt(s,x+60,24,name,{'text-anchor':'middle',class:'ink','font-weight':600,'font-size':13});
+    el('line',{x1:x,y1:y+70,x2:x+120,y2:y+70,class:'ln','stroke-width':2},s);
+    const pk=(px,py,label,col,op=1,dash)=>{const g=el('g',{opacity:op,class:'pop'},s);g.style.setProperty('--d',(i*.15+.1)+'s');el('rect',{x:px,y:py,width:30,height:22,rx:4,fill:col,'stroke-dasharray':dash||''},g);const t=el('text',{x:px+15,y:py+15,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#fff'},g);t.textContent=label;return g};
+    if(name==='lost'){pk(x+10,y+59,'7',C.d);const g=pk(x+80,y+100,'7',C.l,.55);txt(s,x+95,y+140,'✕ dropped',{'text-anchor':'middle',fill:C.l})}
+    if(name==='corrupted'){pk(x+10,y+59,'7',C.d);pk(x+80,y+59,'7?',C.r);txt(s,x+95,y+105,'1 bit flipped',{'text-anchor':'middle'});txt(s,x+95,y+122,'→ CRC fails',{'text-anchor':'middle'})}
+    if(name==='duplicated'){pk(x+10,y+59,'7',C.d);pk(x+56,y+59,'7',C.b);pk(x+90,y+59,'7',C.d);txt(s,x+60,y+110,'arrives twice',{'text-anchor':'middle'})}
+    if(name==='reordered'){pk(x+10,y+59,'8',C.d);pk(x+50,y+59,'7',C.r);txt(s,x+60,y+110,'7 after 8',{'text-anchor':'middle'})}
+    if(name==='delayed'){pk(x+10,y+59,'7',C.d);el('path',{d:`M${x+44},${y+70} q20,-30 40,0`,fill:'none',stroke:C.r,'stroke-width':2,'stroke-dasharray':'3 3'},s);pk(x+86,y+59,'7',C.d,.6);txt(s,x+60,y+110,'+200 ms',{'text-anchor':'middle'})}
+  });
+})();
+
+/* Figure 2: space-time diagrams, to scale */
+(function(){
+  const s=$('#figPipe'), C={d:cv('--data'),a:cv('--ack')};
+  const LR=8.272, P=20, A=0.08, H=270, T=150, sc=H/T, top=40;  // 150 ms shown
+  function panel(x0,W,title){
+    const xs=x0, xr=x0+250;
+    txt(s,(xs+xr)/2,18,title,{'text-anchor':'middle',class:'ink','font-weight':700,'font-size':14});
+    txt(s,xs,top-8,'sender',{'text-anchor':'middle'}); txt(s,xr,top-8,'receiver',{'text-anchor':'middle'});
+    el('line',{x1:xs,y1:top,x2:xs,y2:top+H,class:'axis'},s); el('line',{x1:xr,y1:top,x2:xr,y2:top+H,class:'axis'},s);
+    // simulate: link FIFO at sender side; ack returns
+    let link=0, sent=0, acks=[], events=[]; const Y=t=>top+t*sc;
+    const send=(t)=>{const st=Math.max(t,link);const en=st+LR;link=en;const arr=en+P;events.push({st,en,arr,n:sent});acks.push(arr+A+P);sent++;};
+    for(let i=0;i<W;i++)send(0);
+    let k=0; while(k<acks.length && acks[k]<T){ send(acks[k]); k++; if(sent>40)break; }
+    events.forEach((e,i)=>{ if(e.en+P>T)return;
+      const d=Math.min(1.2,i*.12);
+      const poly=el('polygon',{points:`${xs},${Y(e.st)} ${xs},${Y(e.en)} ${xr},${Y(Math.min(T,e.en+P))} ${xr},${Y(Math.min(T,e.st+P))}`,fill:C.d,opacity:.0,class:'pop'},s);
+      poly.style.setProperty('--d',d+'s'); poly.setAttribute('fill-opacity',.32); poly.setAttribute('stroke',cv('--paper')); poly.setAttribute('stroke-width',1.2);
+      if(e.arr+A+P<T) flow(s,{x1:xr,y1:Y(e.arr+A),x2:xs,y2:Y(e.arr+A+P),stroke:C.a,'stroke-width':1.6},d+.3);
+    });
+    // annotations
+    for(let t=0;t<=T;t+=25){ el('line',{x1:xs-5,y1:Y(t),x2:xs,y2:Y(t),class:'axis'},s); txt(s,xs-9,Y(t)+4,t+' ms',{'text-anchor':'end','font-size':10}); }
+  }
+  panel(70,1,'Stop-and-Wait (W = 1)');
+  panel(470,6,'Pipelined (W = 6)');
+})();
+
+/* Figure 3: architecture */
+(function(){
+  const s=$('#figArch'), C={d:cv('--data'),a:cv('--ack'),e:cv('--lost')};
+  const box=(x,w,t1,t2)=>{el('rect',{x,y:60,width:w,height:80,rx:12,fill:'none',stroke:cv('--faint'),'stroke-width':1.5},s);txt(s,x+w/2,95,t1,{'text-anchor':'middle',class:'ink','font-weight':700,'font-size':15});txt(s,x+w/2,117,t2,{'text-anchor':'middle','font-size':11})};
+  box(10,150,'sender','sender.c'); box(285,190,'emulator','emulator.c'); box(600,150,'receiver','receiver.c · :7000');
+  txt(s,300,155,'A :6000',{'font-size':11}); txt(s,460,155,'B :6001',{'font-size':11,'text-anchor':'end'});
+  flow(s,{x1:160,y1:85,x2:282,y2:85,stroke:C.d,'stroke-width':2.4},0); flow(s,{x1:475,y1:85,x2:597,y2:85,stroke:C.d,'stroke-width':2.4},.4);
+  flow(s,{x1:597,y1:118,x2:475,y2:118,stroke:C.a,'stroke-width':2.4},.8); flow(s,{x1:282,y1:118,x2:160,y2:118,stroke:C.a,'stroke-width':2.4},1.2);
+  txt(s,221,78,'DATA, START',{'text-anchor':'middle'}); txt(s,536,78,'DATA, START',{'text-anchor':'middle'});
+  txt(s,221,136,'ACK, START_ACK',{'text-anchor':'middle'}); txt(s,536,136,'ACK, START_ACK',{'text-anchor':'middle'});
+  txt(s,380,36,'fwd: rate · FIFO · delay · jitter · loss · corrupt · dup · reorder',{'text-anchor':'middle','font-size':11});
+  txt(s,380,184,'rev: its own rate · FIFO · delay · jitter · ACK loss · corrupt · dup · reorder',{'text-anchor':'middle','font-size':11});
+  txt(s,380,203,'all on 127.0.0.1 · every event logged with a µs CLOCK_MONOTONIC timestamp',{'text-anchor':'middle','font-size':11});
+})();
+
+/* Figure 4: header */
+(function(){
+  const s=$('#figHdr'); s.setAttribute('viewBox','0 0 760 132');
+  const f=[['type',1.4,'1 B'],['flags',1.4,'1 B'],['num',2,'2 B'],['len',2,'2 B'],['crc32',3,'4 B'],['payload',6,'≤ 1024 B']];
+  const tot=f.reduce((a,x)=>a+x[1],0), x0=10, w=740; let x=x0; const cols=[cv('--data'),cv('--buf'),cv('--ack'),cv('--retx'),cv('--lost'),cv('--faint')];
+  const starts=[];
+  f.forEach(([n,b,sub],i)=>{const ww=w*b/tot; starts.push(x); const g=el('g',{class:'pop'},s);g.style.setProperty('--d',(i*.12)+'s');
+    el('rect',{x:x+2,y:16,width:ww-4,height:54,rx:8,fill:cols[i],'fill-opacity':.16,stroke:cols[i]},g);
+    const t=el('text',{x:x+ww/2,y:40,'text-anchor':'middle',class:'ink','font-weight':700,'font-size':13},g);t.textContent=n;
+    const u=el('text',{x:x+ww/2,y:58,'text-anchor':'middle',class:'lbl','font-size':10.5},g);u.textContent=sub; x+=ww;});
+  txt(s,starts[0]+2,88,'offset 0',{'font-size':11}); txt(s,starts[5]+2,88,'offset 10',{'font-size':11});
+  txt(s,starts[1]+2,106,'flags bit 0 = RETX (measurement only) · num = seq (DATA) or ack number (ACK), low k bits used',{'font-size':11});
+  txt(s,starts[0]+2,124,'CRC-32 computed over the header with the crc field set to 0, followed by the payload',{'font-size':11});
+})();
+
+/* Figure 5: emulator pipeline */
+(function(){
+  const s=$('#figEmu'); const st=['rules','loss','corrupt','duplicate','reorder','FIFO queue','delay + jitter'];
+  const sub=['per-packet','DATA / ACK p','1 random bit','copy right after','hold until next','rate L/R, 128 pkts','order kept'];
+  const w=94, gap=12, x0=12;
+  st.forEach((n,i)=>{const x=x0+i*(w+gap);const g=el('g',{class:'pop'},s);g.style.setProperty('--d',(i*.12)+'s');
+    el('rect',{x,y:46,width:w,height:62,rx:10,fill:i<5&&i>0?cv('--retx'):cv('--data'),'fill-opacity':.13,stroke:i<5&&i>0?cv('--retx'):cv('--data')},g);
+    const t=el('text',{x:x+w/2,y:72,'text-anchor':'middle',class:'ink','font-weight':700,'font-size':12.5},g);t.textContent=n;
+    const u=el('text',{x:x+w/2,y:92,'text-anchor':'middle',class:'lbl','font-size':10},g);u.textContent=sub[i];
+    if(i<st.length-1) flow(s,{x1:x+w,y1:77,x2:x+w+gap,y2:77,stroke:cv('--faint'),'stroke-width':1.5},i*.12+.2);});
+  txt(s,x0+(w+gap)*2.5-gap/2+w/2-60,30,'random stages — skipped when a rule matched',{'text-anchor':'middle','font-size':11,fill:cv('--retx')});
+  txt(s,380,140,'seeded per packet: g = splitmix64(seed ⊕ dir≪56 ⊕ i) → loss, corrupt, bit, dup, reorder, jitter',{'text-anchor':'middle','font-size':11});
+})();
+</script>
+<script>
+(function results(){
+  if (typeof DATA === 'undefined' || !DATA) return;
+  const R = DATA.runs, LR = 8.272, A = 0.08, N = 256;
+  const g = (k, f) => (R[k] || {})[f];
+  const fmt = {
+    s: v => v == null ? '—' : v.toFixed(v >= 100 ? 1 : v >= 10 ? 2 : 3) + ' s',
+    pct: v => v == null ? '—' : (v * 100).toFixed(1) + ' %',
+    kb: v => v == null ? '—' : (v / 1000).toFixed(0) + ' kbit/s',
+    ms: v => v == null ? '—' : v.toFixed(1) + ' ms',
+    int: v => v == null ? '—' : String(v),
+    ok: v => v == null ? '—' : v ? 'file intact' : 'transfer failed',
+  };
+  $$('[data-v]').forEach(e => { const [k, f, kind] = e.dataset.v.split('|'); e.textContent = (fmt[kind] || fmt.int)(g(k, f)); });
+  const rtt0 = d => 2 * d + LR + A;
+  const Tth = (W, r) => W * LR >= r ? (N - 1) * LR + r : (Math.ceil(N / W) - 1) * r + ((N - 1) % W) * LR + r;   // ms
+  const cls = ok => ok ? 'good' : 'bad';
+  const sha = ok => `<span class="${cls(ok)}">${ok ? 'identical' : 'differs'}</span>`;
+  const dev = (m, t) => { if (m == null || !t) return ''; const p = (m / t - 1) * 100; return ` <span style="color:var(--faint);font-size:12px">(${p >= 0 ? '+' : ''}${p.toFixed(1)} %)</span>`; };
+
+  /* KPIs */
+  const keys = Object.keys(R).filter(k => !k.startsWith('alt/'));
+  const intact = keys.filter(k => !k.startsWith('exp5') && R[k].ok).length, tot14 = keys.filter(k => !k.startsWith('exp5')).length;
+  const e1 = ['exp1/sw_w1', ...[1,2,4,8,16].flatMap(w => [`exp1/gbn_w${w}`, `exp1/sr_w${w}`]), 'exp1/gbn_w32'];
+  const worst = Math.max(...e1.filter(k => R[k]).map(k => { const w = +k.match(/w(\d+)/)[1]; return Math.abs(R[k].T * 1000 / Tth(w, rtt0(20)) - 1); }));
+  $('#kpis').innerHTML = [[keys.length, 'logged experiment runs'], [`${intact}/${tot14}`, 'files intact, Exp. 1–4'],
+    [`≤ ${(worst * 100).toFixed(1)} %`, 'Exp. 1 deviation from theory*'], ['585 551', 'unit-test checks']]
+    .map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('') ;
+  $('#kpis').insertAdjacentHTML('afterend', '<p style="font:12.5px var(--sans);color:var(--faint);margin-top:-10px">* every Exp. 1 run except SR W = 32, whose spurious timeouts are discussed in 5.1.</p>');
+
+  /* Table 1 */
+  const r0 = rtt0(20);
+  let h = '<tr><th>W</th><th class="r">T theory</th><th class="r">T GBN</th><th class="r">T SR</th><th class="r">U theory</th><th class="r">U GBN</th><th class="r">U SR</th><th class="r">RTT theory</th><th class="r">mean RTT GBN / SR</th></tr>';
+  h += `<tr><td>SW</td><td class="r">${fmt.s(Tth(1, r0) / 1000)}</td><td class="r" colspan="2">${fmt.s(g('exp1/sw_w1', 'T'))}${dev(g('exp1/sw_w1', 'T'), Tth(1, r0) / 1000)}</td><td class="r">${fmt.pct(N * LR / Tth(1, r0))}</td><td class="r" colspan="2">${fmt.pct(g('exp1/sw_w1', 'U'))}</td><td class="r">${r0.toFixed(1)} ms</td><td class="r">${fmt.ms(g('exp1/sw_w1', 'rtt'))}</td></tr>`;
+  [1, 2, 4, 8, 16, 32].forEach(W => {
+    const t = Tth(W, r0) / 1000, a = `exp1/gbn_w${W}`, b = `exp1/sr_w${W}`;
+    h += `<tr><td>${W}</td><td class="r">${fmt.s(t)}</td><td class="r">${fmt.s(g(a, 'T'))}${dev(g(a, 'T'), t)}</td><td class="r">${fmt.s(g(b, 'T'))}${dev(g(b, 'T'), t)}</td>
+      <td class="r">${fmt.pct(N * LR / (t * 1000))}</td><td class="r">${fmt.pct(g(a, 'U'))}</td><td class="r">${fmt.pct(g(b, 'U'))}</td>
+      <td class="r">${Math.max(r0, W * LR).toFixed(1)} ms</td><td class="r">${(g(a, 'rtt') || 0).toFixed(1)} / ${(g(b, 'rtt') || 0).toFixed(1)} ms</td></tr>`;
+  });
+  $('#t1').innerHTML = h;
+  const w32 = g('exp1/sr_w32', 'T'), link = Tth(32, r0) / 1000;
+  if (w32 != null) { $('#w32pred').textContent = (g('exp1/sr_w32', 'retx') * LR).toFixed(0) + ' ms'; $('#w32meas').textContent = ((w32 - link) * 1000).toFixed(0) + ' ms'; }
+
+  /* chart helpers */
+  function axes(s, W, H, m, xlab, ylab, ymax, yfmt) {
+    for (let i = 0; i <= 4; i++) { const v = ymax * i / 4, y = H - m.b - v / ymax * (H - m.t - m.b);
+      el('line', {x1: m.l, x2: W - m.r, y1: y, y2: y, class: 'ln', 'stroke-dasharray': '2 4'}, s); txt(s, m.l - 6, y + 4, yfmt(v), {'text-anchor': 'end', 'font-size': 11}); }
+    txt(s, (W + m.l) / 2, H - 4, xlab, {'text-anchor': 'middle', 'font-size': 11}); txt(s, m.l, m.t - 6, ylab, {'font-size': 11});
+  }
+  /* Figure 6 */
+  (function () {
+    const s = $('#c1'), W = 760, H = 300, m = {l: 56, r: 16, t: 22, b: 40}, ws = [1, 2, 4, 8, 16, 32], ymax = 14;
+    axes(s, W, H, m, 'window size W', 'completion time (s)', ymax, v => v.toFixed(1));
+    const gw = (W - m.l - m.r) / ws.length, Y = v => H - m.b - v / ymax * (H - m.t - m.b);
+    const pts = [];
+    ws.forEach((w, i) => {
+      const cx = m.l + gw * i + gw / 2;
+      [['gbn', cv('--data'), -14], ['sr', cv('--buf'), 2]].forEach(([p, c, dx], j) => {
+        const v = g(`exp1/${p}_w${w}`, 'T'); if (v == null) return;
+        const r = el('rect', {x: cx + dx, y: Y(v), width: 12, height: H - m.b - Y(v), rx: 2, fill: c, class: 'pop'}, s); r.style.setProperty('--d', (i * .1 + j * .05) + 's');
+      });
+      txt(s, cx, H - m.b + 16, 'W=' + w, {'text-anchor': 'middle', 'font-size': 11});
+      pts.push([cx, Y(Tth(w, r0) / 1000)]);
+    });
+    const p = el('polyline', {points: pts.map(q => q.join(',')).join(' '), fill: 'none', stroke: cv('--ink'), 'stroke-width': 1.6, 'stroke-dasharray': '5 4'}, s);
+    pts.forEach(q => el('circle', {cx: q[0], cy: q[1], r: 3.5, fill: cv('--ink')}, s));
+    txt(s, W - m.r - 4, m.t + 8, '■ GBN  ■ SR  ● theory', {'text-anchor': 'end', 'font-size': 11});
+  })();
+
+  /* RTT traces */
+  function trace(id, key, logy) {
+    const s = $(id), t = DATA.rtt[key]; if (!t) { txt(s, 20, 30, 'no trace for ' + key); return; }
+    const W = 760, H = 270, m = {l: 56, r: 16, t: 22, b: 34};
+    const tmax = Math.max(...t.pts.map(p => p[0])) || 1;
+    const ymax = Math.max(...t.pts.map(p => Math.max(p[1] || 0, p[3] || 0))) * 1.08;
+    const X = v => m.l + v / tmax * (W - m.l - m.r);
+    let Y;
+    if (logy) {
+      const lo = Math.log10(20), hi = Math.log10(ymax);
+      Y = v => H - m.b - (Math.log10(Math.max(v, 20)) - lo) / (hi - lo) * (H - m.t - m.b);
+      [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 60000].filter(v => v <= ymax).forEach(v => {
+        el('line', {x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: 'ln', 'stroke-dasharray': '2 4'}, s);
+        txt(s, m.l - 6, Y(v) + 4, v >= 1000 ? (v / 1000) + ' s' : v + ' ms', {'text-anchor': 'end', 'font-size': 11}); });
+      txt(s, (W + m.l) / 2, H - 4, `time since first DATA (total ${(tmax / 1000).toFixed(1)} s)`, {'text-anchor': 'middle', 'font-size': 11});
+    } else {
+      axes(s, W, H, m, `time since first DATA (total ${(tmax / 1000).toFixed(1)} s)`, 'ms', ymax, v => v >= 1000 ? (v / 1000).toFixed(1) + ' s' : Math.round(v));
+      Y = v => H - m.b - v / ymax * (H - m.t - m.b);
+    }
+    t.to.forEach(x => el('line', {x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: cv('--lost'), 'stroke-width': 1, opacity: .45}, s));
+    t.pts.forEach(p => { if (p[1] != null) el('circle', {cx: X(p[0]), cy: Y(p[1]), r: 1.8, fill: cv('--data'), opacity: .8}, s); });
+    const line = (i, c) => { const d = t.pts.filter(p => p[i] != null).map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[i]).toFixed(1)).join('');
+      const pa = el('path', {d, fill: 'none', stroke: c, 'stroke-width': 2, class: 'flow'}, s); pa.style.setProperty('--len', pa.getTotalLength ? pa.getTotalLength() : 3000); };
+    line(2, cv('--ack')); line(3, cv('--retx'));
+    txt(s, W - m.r, m.t - 6, '● RTT sample   — SRTT   — RTO   | timeout', {'text-anchor': 'end', 'font-size': 11});
+  }
+  trace('#r1', 'exp1/sr_w32'); trace('#r2', 'alt/exp2/gbn_loss0.10_s1', true);
+  { const r = R['exp3/sw_d200_s1']; if (r) $('#sw200to').textContent = r.to ? `in this run ${r.to} timeout${r.to > 1 ? 's' : ''} fired (red line), when both directions happened to draw almost the maximum jitter for the same packet (RTT 447 ms against an RTO of 442 ms), out of ${r.sends} packets.` : 'no timeout fires in the whole run.'; } trace('#r3', 'exp3/sw_d200_s1'); trace('#r4', 'exp3/sr_w64_d20_s1');
+
+  /* Table 2 */
+  h = '<tr><th>loss</th><th>protocol</th><th class="r">losses exp. / real</th><th class="r">retx</th><th class="r">timeouts</th><th class="r">overhead</th><th class="r">T measured</th><th class="r">T model</th><th class="r">goodput</th></tr>';
+  ['0', '0.05', '0.10'].forEach(L => ['sw', 'gbn', 'sr'].forEach(p => {
+    const k = `exp2/${p}_loss${L}_s1`, r = R[k]; if (!r) return;
+    const exp = N * +L / (1 - +L), real = (r.drops || {})['fwd_DATA_loss'] || 0;
+    const model = p === 'sw' ? (N * r0 / 1000 + r.sumrto) : null;
+    h += `<tr><td>${(+L * 100).toFixed(0)} %</td><td>${p.toUpperCase()}</td><td class="r">${exp.toFixed(1)} / ${real}</td><td class="r">${r.retx}</td><td class="r">${r.to}</td><td class="r">${fmt.pct(r.ovh)}</td>
+      <td class="r">${fmt.s(r.T)}</td><td class="r">${model ? fmt.s(model) + dev(r.T, model) : '—'}</td><td class="r">${fmt.kb(r.gp)}</td></tr>`;
+  }));
+  $('#t2').innerHTML = h;
+  h = '<tr><th>GBN run</th><th class="r">T, our default</th><th class="r">T, pure RFC 6298</th><th class="r">retx ours / pure</th><th class="r">timeouts ours / pure</th><th>SHA-256 ours / pure</th></tr>';
+  [['exp2/gbn_loss0.05_s1', '5 % data loss'], ['exp2/gbn_loss0.10_s1', '10 % data loss'], ['exp4/gbn_reorder_s1', '5 % reordering'], ['exp4/gbn_corrupt_s1', '5 % corruption']].forEach(([k, n]) => {
+    const a = R[k], b = R['alt/' + k]; if (!a || !b) return;
+    h += `<tr><td>${n}</td><td class="r">${fmt.s(a.T)}</td><td class="r">${fmt.s(b.T)}</td><td class="r">${a.retx} / ${b.retx}</td><td class="r">${a.to} / ${b.to}</td><td>${sha(a.ok)} / ${sha(b.ok)}</td></tr>`;
+  });
+  $('#t2b').innerHTML = h;
+
+  /* Table 3 */
+  h = '<tr><th>protocol</th><th class="r">delay</th><th class="r">RTT₀</th><th class="r">T theory</th><th class="r">T measured</th><th class="r">U theory</th><th class="r">U measured</th><th class="r">mean RTT</th><th class="r">spurious retx</th></tr>';
+  [['sw', 'SW', 1], ['sr_w16', 'SR W=16', 16], ['sr_w64', 'SR W=64', 64]].forEach(([p, n, W]) => [20, 50, 100, 200].forEach(d => {
+    const r = R[`exp3/${p}_d${d}_s1`]; if (!r) return; const rr = rtt0(d), t = Tth(W, rr) / 1000;
+    h += `<tr><td>${n}</td><td class="r">${d} ms</td><td class="r">${rr.toFixed(1)} ms</td><td class="r">${fmt.s(t)}</td><td class="r">${fmt.s(r.T)}${dev(r.T, t)}</td>
+      <td class="r">${fmt.pct(N * LR / (t * 1000))}</td><td class="r">${fmt.pct(r.U)}</td><td class="r">${fmt.ms(r.rtt)}</td><td class="r">${r.spi}</td></tr>`;
+  }));
+  $('#t3').innerHTML = h;
+
+  /* Table 4 */
+  h = '<tr><th>impairment 5 %</th><th>protocol</th><th class="r">T</th><th class="r">retx</th><th class="r">timeouts</th><th class="r">spurious</th><th class="r">corrupt caught R / S</th><th class="r">dups at R</th><th class="r">discarded at R</th><th>SHA-256</th></tr>';
+  ['corrupt', 'reorder', 'duplicate', 'loss_ack'].forEach(i => ['sw', 'gbn', 'sr'].forEach(p => {
+    const r = R[`exp4/${p}_${i}_s1`]; if (!r) return;
+    h += `<tr><td>${i.replace('_', ' ')}</td><td>${p.toUpperCase()}</td><td class="r">${fmt.s(r.T)}</td><td class="r">${r.retx}</td><td class="r">${r.to}</td><td class="r">${r.spur}</td>
+      <td class="r">${r.rcvc} / ${r.ackc}</td><td class="r">${r.dup}</td><td class="r">${r.disc}</td><td>${sha(r.ok)}</td></tr>`;
+  }));
+  $('#t4').innerHTML = h;
+
+  /* Figure 11: Exp 5 grid */
+  (function () {
+    const s = $('#c5'), cases = [['sr', 3, 5, 4], ['gbn', 3, 8, 7], ['sr', 4, 9, 8], ['gbn', 4, 16, 15]];
+    const x0 = 140, cw = 36, ch = 30;
+    for (let w = 1; w <= 16; w++) txt(s, x0 + (w - 1) * cw + cw / 2, 20, w, {'text-anchor': 'middle', 'font-size': 11});
+    txt(s, 10, 20, 'W →', {'font-size': 11});
+    cases.forEach(([p, k, wf, lim], i) => {
+      const y = 32 + i * (ch + 12);
+      txt(s, 10, y + 20, `${p.toUpperCase()}  k=${k}  (≤ ${lim})`, {class: 'ink', 'font-size': 12.5, 'font-weight': 600});
+      for (let w = 1; w <= wf; w++) {
+        const r = R[`exp5/${p}_k${k}_w${w}`]; const ok = r && r.ok;
+        const rect = el('rect', {x: x0 + (w - 1) * cw + 2, y, width: cw - 4, height: ch, rx: 5, fill: r ? (ok ? cv('--ack') : cv('--lost')) : cv('--line'), 'fill-opacity': w > lim ? .9 : .55}, s);
+        const tt = el('title', {}, rect); tt.textContent = r ? `${p} k=${k} W=${w}: ${ok ? 'intact' : 'SHA-256 differs'}${r.fail ? ' (sender: ' + r.fail + ')' : ''}` : 'not run';
+        if (r && !ok) txt(s, x0 + (w - 1) * cw + cw / 2, y + 20, '✕', {'text-anchor': 'middle', fill: '#fff', 'font-size': 13, 'font-weight': 700});
+      }
+      const r1 = R[`exp5/${p}_k${k}_w${wf}`], r2 = R[`exp5/${p}_k${k}_w${wf}_rep2`];
+      if (r1 && r2) txt(s, x0 + 16 * cw + 10, y + 20, r1.sha === r2.sha ? 'rep. ✓' : 'rep. ✗', {'font-size': 11, fill: r1.sha === r2.sha ? cv('--ack') : cv('--lost')});
+    });
+  })();
+
+  /* Figure 12 + text */
+  (function () {
+    const al = DATA.alias['exp5/sr_k3_w5'] || [], s = $('#f5');
+    const bad = al.filter(a => a.rx === 'RECV_NEW' && a.as !== a.retx);
+    const okk = al.filter(a => !(a.rx === 'RECV_NEW' && a.as !== a.retx));
+    const g4 = DATA.alias['exp5/sr_k3_w4'] || [], gb = DATA.alias['exp5/gbn_k3_w8'] || [];
+    const g4bad = g4.filter(a => a.rx === 'RECV_NEW' && a.as !== a.retx).length;
+    const gbbad = gb.filter(a => a.rx === 'RECV_NEW' && a.as !== a.retx);
+    $('#aliasText').innerHTML = `The logs show the mechanism directly. In the failing SR run (k = 3, W = 5) the sender retransmitted packets
+      ${al.map(a => a.retx).join(', ')}; the receiver stored ${bad.map(a => `packet ${a.retx} (wire ${a.seq}) as packet <b>${a.as}</b>`).join(' and ')},
+      and recognised the others as old duplicates. With W = 4, under the identical ACK burst, ${g4bad ? g4bad + ' retransmissions were misread' : 'every retransmission was recognised as old'}.
+      In the failing GBN run (k = 3, W = 8) the very first retransmission, packet ${gbbad.length ? gbbad[0].retx : '…'}, carried exactly the number the receiver expected next
+      and was accepted as packet ${gbbad.length ? gbbad[0].as : '…'}${gbbad.length > 1 ? `; in total ${gbbad.length} old packets were accepted as new ones` : ''}.
+      In both cases the transfer finished normally — only the SHA-256 reveals the damage.`;
+    if (!al.length) return;
+    s.setAttribute('viewBox', '0 0 760 280');
+    const xs = 150, cw = 112, bw = 84, ySend = 30, yRecv = 206;
+    txt(s, 10, ySend + 19, 'sender retransmits', {class: 'ink', 'font-weight': 700, 'font-size': 12});
+    txt(s, 10, yRecv + 19, 'receiver window', {class: 'ink', 'font-weight': 700, 'font-size': 12});
+    txt(s, 10, ySend + 35, 'abs / wire', {'font-size': 10.5});
+    txt(s, 10, yRecv + 35, 'abs / wire', {'font-size': 10.5});
+    const cx = i => xs + i * cw + bw / 2;
+    al.forEach((a, i) => {
+      const x = xs + i * cw, isBad = a.rx === 'RECV_NEW' && a.as !== a.retx;
+      el('rect', {x, y: ySend, width: bw, height: 28, rx: 6, fill: cv('--retx')}, s);
+      txt(s, cx(i), ySend + 19, `${a.retx} / ${a.seq}`, {'text-anchor': 'middle', fill: '#fff', 'font-weight': 700, 'font-size': 12.5});
+      if (isBad) {
+        const j = a.as - 105, x2 = cx(j), y1 = ySend + 30, y2 = yRecv - 2;
+        el('path', {d: `M${cx(i)},${y1} C${cx(i)},${y1 + 80} ${x2},${y2 - 90} ${x2},${y2 - 22}`, fill: 'none', stroke: cv('--lost'), 'stroke-width': 2.2, opacity: .85}, s);
+        el('polygon', {points: `${x2 - 5},${y2 - 31} ${x2 + 5},${y2 - 31} ${x2},${y2 - 22}`, fill: cv('--lost')}, s);
+        txt(s, x2, y2 - 8, `accepted as ${a.as}`, {'text-anchor': 'middle', fill: cv('--lost'), 'font-size': 11.5, 'font-weight': 700});
+      } else {
+        const ln = el('line', {x1: cx(i), y1: ySend + 30, x2: cx(i), y2: ySend + 78, stroke: cv('--faint'), 'stroke-width': 1.3, 'stroke-dasharray': '4 4'}, s);
+        txt(s, cx(i), ySend + 94, 'old → re-ACK', {'text-anchor': 'middle', 'font-size': 11});
+      }
+    });
+    for (let i = 0; i < 5; i++) {
+      const n = 105 + i, x = xs + i * cw, hit = bad.some(b => b.as === n);
+      el('rect', {x, y: yRecv, width: bw, height: 28, rx: 6, fill: hit ? cv('--lost') : 'none', stroke: hit ? cv('--lost') : cv('--data'), 'stroke-width': 1.5}, s);
+      txt(s, cx(i), yRecv + 19, `${n} / ${n % 8}`, {'text-anchor': 'middle', fill: hit ? '#fff' : cv('--ink'), 'font-weight': 700, 'font-size': 12.5});
+    }
+    txt(s, xs, 262, "after packets 100–104 arrived the receiver accepts [105, 110) = wire numbers 1, 2, 3, 4, 5", {'font-size': 11});
+  })();
+})();
+</script>
+
+</body>
+</html>

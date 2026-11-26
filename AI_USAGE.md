@@ -14,10 +14,13 @@ fixed by the team in a written specification before implementation. Claude Code 
   (`analysis/metrics.py`, `analysis/aggregate.py`);
 * debug timing: it found that macOS coalesces `pselect()` timeouts by up to ~5 ms, which inflated
   the measured RTT, and added the emulator's `--spin-us` option and sleep slicing on macOS;
-* identify the RTO backoff behaviour of GBN under heavy loss (pure RFC 6298 + Karn) and add the
-  optional `--backoff-reset` flag (off by default) so the team could decide;
+* identify the RTO backoff behaviour of GBN under heavy loss (pure RFC 6298 + Karn) and the
+  receiver idle-timeout / `rto_max` mismatch; after the team's decision, `--backoff-reset 1` and a
+  150 s idle timeout became the defaults and the pure-RFC runs were kept for comparison;
+* notice runs affected by the laptop going to sleep (from the emulator's `late_us`) and rerun them;
 * draft the README, `docs/PROTOCOL.md`, `docs/LOGFORMAT.md`, the state-machine sources in
-  `docs/fsm/`, the `helper/` playground and the animated `docs/explainer.html`.
+  `docs/fsm/`, the `helper/` playground, the animated `docs/explainer.html` and the written
+  `docs/overview.html`.
 
 Every result in the report was produced by running the code and scripts in this repository;
 the team reviewed the code, the derivations and the measurements and is responsible for them.

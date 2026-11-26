@@ -6,7 +6,8 @@
 #                           [--file data/testfile.bin] [--rto-init MS] [--rto-min MS] [--rto-max MS]
 #                           [--max-retries N] [--backoff-reset 0|1] [--timeout SEC]
 #                           [--linger-ms MS] [--idle-timeout-ms MS]     (receiver)
-# env: BACKOFF_RESET (default 0) is passed to the sender as --backoff-reset.
+# env: BACKOFF_RESET (default 1) is passed to the sender as --backoff-reset;
+#      IDLE_TIMEOUT_MS (default 150000) to the receiver as --idle-timeout-ms.
 #      SPIN_US (optional) is passed to the emulator as --spin-us (raise it if OUT late_us is high).
 #      PORT_BASE (default 6000): emulator ports PORT_BASE / PORT_BASE+1, receiver PORT_BASE+1000
 #      so several runs can execute in parallel with different PORT_BASE values.
@@ -18,7 +19,7 @@ BIN="$ROOT/bin"
 
 DIR=""; ARQ=sr; W=16; K=7; PAYLOAD=1024; SCEN="$ROOT/scenarios/baseline.txt"; SEED=""
 FILE="$ROOT/data/testfile.bin"; RTO_INIT=1000; RTO_MIN=200; RTO_MAX=60000; MAX_RETRIES=50
-TIMEOUT=900; LINGER=3000; IDLE=60000; SETS=(); BACKOFF_RESET="${BACKOFF_RESET:-0}"
+TIMEOUT=900; LINGER=3000; IDLE="${IDLE_TIMEOUT_MS:-150000}"; SETS=(); BACKOFF_RESET="${BACKOFF_RESET:-1}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR="$2"; shift 2;;

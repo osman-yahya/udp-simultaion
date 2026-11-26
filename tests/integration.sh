@@ -25,7 +25,7 @@ expect_ok sr_baseline       --arq sr  --window 16
 expect_ok gbn_baseline      --arq gbn --window 8
 expect_ok sw_baseline       --arq sw
 expect_ok sr_lossy          --arq sr  --window 8  --set loss_data=0.1 --set loss_ack=0.1 --set corrupt=0.05
-expect_ok gbn_lossy         --arq gbn --window 8  --set loss_data=0.05 --set corrupt=0.05 --backoff-reset 1
+expect_ok gbn_lossy         --arq gbn --window 8  --set loss_data=0.05 --set corrupt=0.05 --backoff-reset 0
 expect_ok sw_dup_reorder    --arq sw  --set duplicate=0.2 --set reorder=0.2
 expect_ok sr_dup_reorder    --arq sr  --window 8  --set duplicate=0.2 --set reorder=0.2 --set jitter_ms=5
 expect_ok gbn_k3_w7         --arq gbn --k 3 --window 7 --set loss_ack=0.1

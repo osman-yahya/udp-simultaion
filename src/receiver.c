@@ -43,7 +43,8 @@ static void usage(void)
 "  --k K                sequence-number bits, 3..8        [7]\n"
 "  --payload N          max payload bytes                 [1024]\n"
 "  --linger-ms MS       stay after completion until idle  [3000]\n"
-"  --idle-timeout-ms MS give up if idle before completion [60000]\n"
+"  --idle-timeout-ms MS give up if idle before completion [150000]\n"
+"                       (keep it above the sender's --rto-max)\n"
 "  --log PATH           event log (required)\n"
 "  --run-id STR         id written to the log header      []\n"
 "exit codes: 0 success, 1 usage/config error, 2 transfer failed\n");
@@ -52,7 +53,7 @@ static void usage(void)
 static void parse_args(int argc, char **argv)
 {
     C.port = 7000; C.arq = ARQ_SR; C.window = 16; C.k = 7; C.payload = 1024;
-    C.linger_ms = 3000; C.idle_ms = 60000; C.run_id = "";
+    C.linger_ms = 3000; C.idle_ms = 150000; C.run_id = "";
     static struct option opts[] = {
         {"port", 1, 0, 'P'}, {"out", 1, 0, 'o'}, {"arq", 1, 0, 'a'}, {"window", 1, 0, 'w'},
         {"k", 1, 0, 'k'}, {"payload", 1, 0, 'p'}, {"linger-ms", 1, 0, 'L'},
