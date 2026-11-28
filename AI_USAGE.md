@@ -22,5 +22,11 @@ fixed by the team in a written specification before implementation. Claude Code 
   `docs/fsm/`, the `helper/` playground, the animated `docs/explainer.html` and the written
   `docs/overview.html`.
 
+Tool: **Google Antigravity (Gemini)**, used by the teammate owning experiments analysis and the report to:
+
+* implement the theoretical model verification script (`analysis/theory.py`);
+* build the `matplotlib` plotting pipeline (`analysis/plot_all.py`) generating all figures from the logs and CSVs;
+* structure and draft the formal English Technical Report in both HTML/PDF (`report/report.pdf`) and Overleaf-ready LaTeX (`report/report.tex`), and update `README.md` / `AI_USAGE.md`.
+
 Every result in the report was produced by running the code and scripts in this repository;
 the team reviewed the code, the derivations and the measurements and is responsible for them.

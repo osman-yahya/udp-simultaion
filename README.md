@@ -21,7 +21,7 @@ specification is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Quick start
 
-Requirements: Linux or macOS, a C11 compiler, Python 3 (standard library only).
+Requirements: Linux or macOS, a C11 compiler, Python 3 (standard library for metrics; `matplotlib` for plots).
 
 ```sh
 make            # builds bin/sender, bin/receiver, bin/emulator
@@ -61,8 +61,14 @@ experiments/exp2.sh                      # just one experiment
 REPS=5 experiments/exp2.sh               # repeat the random runs with seeds 1..5
 ```
 
-Each experiment writes one CSV, `runs/expN/expN_summary.csv`, with one row per run. To refresh the
-numbers shown on the overview page, run `python3 scripts/build_overview.py`.
+Each experiment writes one CSV, `runs/expN/expN_summary.csv`, with one row per run. To verify theoretical models, generate all publication plots, and rebuild the report sources:
+
+```sh
+python3 analysis/theory.py                  # compare measurements against theory
+python3 analysis/plot_all.py                # write 11 figures (PNG + PDF) to report/figures/
+python3 report/build_report.py              # regenerate report/report.html and report/report.tex
+python3 scripts/build_overview.py           # refresh numbers in docs/overview.html
+```
 
 ---
 
@@ -114,6 +120,8 @@ error) and 2 (transfer failed).
 | `scenarios/` | baseline, rule test and Experiment 5 scenario files |
 | `scripts/run_one.sh`, `scripts/run_all.sh`, `experiments/` | one run / all runs / each experiment |
 | `analysis/metrics.py`, `analysis/aggregate.py` | metrics per run, one CSV per experiment |
+| `analysis/theory.py`, `analysis/plot_all.py` | theoretical checks and figure generation (PNG + PDF) |
+| `report/` | technical report (`report.pdf`, Overleaf-ready `report.tex`, `figures/`) |
 | `helper/` | scenario playground (`try.sh`, `compare.sh`, `timeline.py`, presets) |
 | `tests/` | unit tests and end-to-end tests |
 | `docs/` | overview, explainer, protocol spec, log format, state machines (`docs/fsm/`) |
