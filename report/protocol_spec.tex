@@ -19,27 +19,27 @@
 \usepackage[hidelinks]{hyperref}
 
 \urlstyle{tt}
-\setstretch{1.32}
-\setlength{\parskip}{11pt plus 2pt minus 1pt}
+\setstretch{1.25}
+\setlength{\parskip}{8pt plus 2pt minus 1pt}
 \setlength{\parindent}{0pt}
 \sloppy
 \setlength{\emergencystretch}{4em}
 
-\titlespacing*{\section}{0pt}{26pt plus 5pt minus 2pt}{12pt plus 3pt}
-\titlespacing*{\subsection}{0pt}{20pt plus 4pt minus 2pt}{9pt plus 2pt}
-\setlist{itemsep=8pt, parsep=3pt, topsep=11pt, leftmargin=1.8em}
+\titlespacing*{\section}{0pt}{20pt plus 4pt minus 2pt}{10pt plus 2pt}
+\titlespacing*{\subsection}{0pt}{16pt plus 3pt minus 2pt}{8pt plus 2pt}
+\setlist{itemsep=6pt, parsep=2pt, topsep=8pt, leftmargin=1.8em}
 
-\renewcommand{\arraystretch}{1.40}
-\setlength{\intextsep}{22pt plus 4pt minus 4pt}
-\setlength{\textfloatsep}{22pt plus 4pt minus 4pt}
-\captionsetup{skip=10pt, font=small}
+\renewcommand{\arraystretch}{1.34}
+\setlength{\intextsep}{18pt plus 4pt minus 3pt}
+\setlength{\textfloatsep}{18pt plus 4pt minus 3pt}
+\captionsetup{skip=9pt, font=small}
 
 \AtBeginDocument{%
-  \setlength{\abovedisplayskip}{18pt plus 4pt minus 2pt}%
-  \setlength{\belowdisplayskip}{18pt plus 4pt minus 2pt}%
-  \setlength{\abovedisplayshortskip}{14pt plus 3pt minus 2pt}%
-  \setlength{\belowdisplayshortskip}{14pt plus 3pt minus 2pt}%
-  \setlength{\jot}{10pt}%
+  \setlength{\abovedisplayskip}{14pt plus 3pt minus 2pt}%
+  \setlength{\belowdisplayskip}{14pt plus 3pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{11pt plus 3pt minus 2pt}%
+  \setlength{\belowdisplayshortskip}{11pt plus 3pt minus 2pt}%
+  \setlength{\jot}{8pt}%
 }
 
 \definecolor{ituBlue}{HTML}{0072B2}
@@ -53,70 +53,80 @@
 \begin{document}
 \maketitle
 
-\section{System Architecture \& Transport Isolation}
-The protocol implements reliable, unidirectional file transfer over unreliable POSIX UDP sockets using ISO C11 and the standard C library only (no third-party libraries). Three independent single-threaded processes communicate strictly via UDP datagrams across the loopback interface (\texttt{127.0.0.1}):
+\section{Scope, System Architecture \& Transport Isolation}
+This document specifies a reliable, unidirectional file-transfer protocol built above unreliable POSIX UDP sockets in ISO C11, linking strictly against the standard C library with zero external dependencies. The design guarantees end-to-end byte integrity, ordered reconstruction, duplicate suppression, and adaptive timeout recovery over arbitrary impairment channels simulated on the loopback interface (\texttt{127.0.0.1}).
 
+The architecture enforces strict network isolation through three independent, single-threaded user-space processes:
 \begin{itemize}
-  \item \textbf{\texttt{sender} (client):} Reads the source file, performs handshake negotiation, and runs Stop-and-Wait (SW), Go-Back-N (GBN), or Selective Repeat (SR) inside a single \texttt{pselect()} event loop.
-  \item \textbf{\texttt{emulator} (full-duplex channel proxy):} Exposes socket A (default port 6000; dynamically learns the sender's address from the first incoming datagram) and socket B (default port 6001; forwards forward-path datagrams to \nolinkurl{--receiver}, default port 7000).
-  \item \textbf{\texttt{receiver} (server):} Sends all \texttt{ACK} and \nolinkurl{START_ACK} replies exclusively to socket B and never learns the sender's UDP address, guaranteeing that every packet traverses the impairment model.
+  \item \textbf{\texttt{sender} (client, \nolinkurl{src/sender.c}):} Reads the local input file, executes the \texttt{START} control handshake, and drives Stop-and-Wait (SW), Go-Back-N (GBN), or Selective Repeat (SR) inside a single non-blocking \texttt{pselect()} event loop.
+  \item \textbf{\texttt{emulator} (full-duplex channel proxy, \nolinkurl{src/emulator.c}):} Exposes Socket~A (default port 6000; dynamically records the sender's UDP endpoint from the latest incoming datagram) and Socket~B (default port 6001; relays forward traffic to \nolinkurl{--receiver}, default port 7000).
+  \item \textbf{\texttt{receiver} (server, \nolinkurl{src/receiver.c}):} Sends all \texttt{ACK} and \nolinkurl{START_ACK} frames exclusively back to Socket~B and never learns the sender's source port or IP address. Consequently, no datagram can ever bypass the impairment pipeline.
 \end{itemize}
 
 \section{Binary Packet Format, Checksum \& Validation}
 \subsection{Common 10-Byte Wire Header}
-Every UDP datagram starts with a fixed 10-byte binary header serialized field-by-field in network byte order (big-endian) inside \nolinkurl{src/common/proto.c} (\nolinkurl{pkt_encode} / \nolinkurl{pkt_decode}). Raw C structs are never transmitted on the wire, preventing compiler padding and endianness hazards.
+Every UDP datagram begins with a fixed 10-byte binary header serialized field-by-field in big-endian network byte order by \nolinkurl{pkt_encode} and \nolinkurl{pkt_decode} (\nolinkurl{src/common/proto.c}). Raw C structs are never transmitted directly on the wire, preventing compiler structure-padding differences and host-endianness mismatches.
+
+\begin{center}
+\small\texttt{[ offset 0: type (1B) | 1: flags (1B) | 2..3: num (2B) | 4..5: len (2B) | 6..9: crc32 (4B) | 10..: payload (len B) ]}
+\end{center}
 
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}rrllX@{}}
 \toprule
-Offset & Size (B) & Field & Type & Semantics \& Range Rules \\
+Offset & Size (B) & Field & Wire Type & Semantics \& Validation Rules \\
 \midrule
-0 & 1 & \texttt{type} & \texttt{uint8\_t} & $1=\texttt{DATA}$, $2=\texttt{ACK}$, $3=\texttt{START}$, $4=\texttt{START\_ACK}$; invalid types fail validation. \\
-1 & 1 & \texttt{flags} & \texttt{uint8\_t} & Bit 0 = \texttt{RETX} (\texttt{0x01}, set on retransmitted \texttt{DATA}); bits 1--7 reserved (\texttt{0}). \\
-2 & 2 & \texttt{num} & \texttt{uint16\_t} BE & Wire seq (\texttt{DATA}) or ack (\texttt{ACK}); \texttt{0} for control frames. Active low $k$ bits ($\text{num} < 2^k$). \\
-4 & 2 & \texttt{len} & \texttt{uint16\_t} BE & Payload bytes (0--65497). Baseline \texttt{DATA}: 1024 B (1034 B frame); \texttt{START}: 14 B; \texttt{ACK}: 0 B. \\
-6 & 4 & \texttt{crc32} & \texttt{uint32\_t} BE & IEEE 802.3 CRC-32 over header (bytes 6--9 zeroed) + payload. \\
+0 & 1 & \texttt{type} & \texttt{uint8\_t} & $1=\texttt{DATA}$, $2=\texttt{ACK}$, $3=\texttt{START}$, $4=\texttt{START\_ACK}$; any other value fails validation. \\
+1 & 1 & \texttt{flags} & \texttt{uint8\_t} & Bit 0 = \texttt{RETX} (\texttt{0x01}, set only on retransmitted \texttt{DATA}); bits 1--7 reserved (\texttt{0}). \\
+2 & 2 & \texttt{num} & \texttt{uint16\_t} BE & Wire sequence number (\texttt{DATA}) or acknowledgment number (\texttt{ACK}); \texttt{0} for control frames. Only low $k$ bits active ($\text{num} < 2^k$). \\
+4 & 2 & \texttt{len} & \texttt{uint16\_t} BE & Payload length in bytes ($0$--$65497$). Baseline \texttt{DATA}: $1024\text{ B}$ ($1034\text{ B}$ frame); \texttt{START}: $14\text{ B}$ ($24\text{ B}$ frame); \texttt{ACK}/\nolinkurl{START_ACK}: $0\text{ B}$ ($10\text{ B}$ frame). \\
+6 & 4 & \texttt{crc32} & \texttt{uint32\_t} BE & IEEE 802.3 CRC-32 computed over header (bytes 6--9 zeroed) + payload. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{14-Byte \texttt{START} Handshake Payload}
-Control packet \texttt{START} transfers transfer length and sender parameters in big-endian byte order:
+The \texttt{START} frame carries a fixed 14-byte big-endian parameter block immediately following the 10-byte wire header:
+
+\begin{center}
+\small\texttt{[ 0..7: file\_size (8B) | 8: arq (1B) | 9: k (1B) | 10..11: W (2B) | 12..13: max\_payload (2B) ]}
+\end{center}
 
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}rrllX@{}}
 \toprule
-Offset & Size (B) & Field & Type & Meaning \\
+Offset & Size (B) & Field & Wire Type & Meaning \\
 \midrule
-0 & 8 & \nolinkurl{file_size} & \texttt{uint64\_t} BE & Total payload bytes in source file; $\text{total} = \lceil \text{file\_size} / \text{max\_payload} \rceil$. \\
-8 & 1 & \texttt{arq} & \texttt{uint8\_t} & Protocol mode ($0=\text{SW}$, $1=\text{GBN}$, $2=\text{SR}$). \\
-9 & 1 & \texttt{k} & \texttt{uint8\_t} & Sequence-number bit width ($3 \le k \le 8$, $M = 2^k$). \\
-10 & 2 & \texttt{W} & \texttt{uint16\_t} BE & Configured sender window size ($1 \le W \le 2^k$). \\
-12 & 2 & \nolinkurl{max_payload} & \texttt{uint16\_t} BE & Maximum bytes per \texttt{DATA} payload (baseline 1024 B). \\
+0 & 8 & \nolinkurl{file_size} & \texttt{uint64\_t} BE & Source file byte length; total packet count is $\text{total} = \lceil \text{file\_size} / \text{max\_payload} \rceil$ ($0$ packets if empty). \\
+8 & 1 & \texttt{arq} & \texttt{uint8\_t} & Active protocol ($0=\text{SW}$, $1=\text{GBN}$, $2=\text{SR}$). \\
+9 & 1 & \texttt{k} & \texttt{uint8\_t} & Sequence-number bit width ($3 \le k \le 8$, modulus $M = 2^k$). \\
+10 & 2 & \texttt{W} & \texttt{uint16\_t} BE & Configured sender window size ($1 \le W \le 2^k$; forced to $1$ for SW). \\
+12 & 2 & \nolinkurl{max_payload} & \texttt{uint16\_t} BE & Maximum payload bytes per \texttt{DATA} datagram ($1$--$65497$, baseline $1024\text{ B}$). \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Control Justifications, CRC-32 \& Validation Order}
 \begin{itemize}
-  \item \textbf{Justification of \texttt{RETX} flag:} Measurement-only metadata. The emulator requires a wire marker to separate fresh \texttt{DATA} transmissions from retransmissions when computing link utilization; both protocol endpoints ignore this bit.
-  \item \textbf{Justification of \texttt{START} / \nolinkurl{START_ACK}:} Because wire numbers wrap modulo $2^k$ (256 packets over 128 numbers at $k=7$), the receiver cannot infer file completion from sequence numbers alone. \texttt{START} reliably delivers \nolinkurl{file_size} and configuration under backoff timers, failing loudly with \nolinkurl{CONFIG_MISMATCH} (exit 1) on parameter mismatch.
-  \item \textbf{IEEE 802.3 CRC-32 \& 4-Step Validation:} The emulator flips bits above UDP (bypassing UDP's OS checksum), so we implement table-driven IEEE 802.3 CRC-32 (reflected \texttt{0xEDB88320}, verified against \texttt{CRC("123456789") = 0xCBF43926} and all 8,272 single-bit flips of a 1034 B packet). Incoming datagrams are validated strictly in order: (1) $\text{size} \ge 10$, (2) $\text{len} = \text{size} - 10$, (3) CRC-32 match, (4) known \texttt{type} and $\text{num} < 2^k$. Failed frames are dropped silently without acknowledgment.
+  \item \textbf{Justification of \texttt{RETX} flag:} Serves strictly as passive telemetry for offline analysis. Because wire sequence numbers repeat across retransmissions, the emulator cannot distinguish a first transmission from a retransmission when measuring forward link utilization. Protocol decision logic on both endpoints ignores \texttt{flags}.
+  \item \textbf{Justification of \texttt{START} / \nolinkurl{START_ACK}:} Because wire numbers wrap modulo $2^k$ (256 packets map onto 128 numbers at $k=7$), the receiver cannot infer total transfer length or end-of-file solely from sequence numbers. \texttt{START} reliably delivers \nolinkurl{file_size} and configuration under backoff timers and detects peer misconfiguration loudly via \nolinkurl{CONFIG_MISMATCH} (exit 1).
+  \item \textbf{IEEE 802.3 CRC-32 \& 4-Step Validation:} The emulator corrupts bytes at the application layer above UDP, bypassing the kernel's optional UDP checksum. We therefore implement table-driven IEEE 802.3 CRC-32 from scratch (reflected polynomial \texttt{0xEDB88320}, initial/final XOR \texttt{0xFFFFFFFF}, unit-tested against \texttt{CRC("123456789") = 0xCBF43926} and all 8,272 single-bit flips of a 1034 B packet). Received datagrams undergo four ordered checks: (1) $\text{size} \ge 10$, (2) $\text{len} = \text{size} - 10$, (3) CRC-32 match, and (4) valid \texttt{type} with $\text{num} < 2^k$. Failed frames are logged (\texttt{CORRUPT} for CRC mismatch, \texttt{MALFORMED} otherwise) and dropped silently without an ACK.
 \end{itemize}
 
-\section{Connection Lifecycle \& Termination Semantics}
+\section{Connection Lifecycle \& Edge-Case Semantics}
+Each transfer proceeds through handshake negotiation, windowed data delivery, and bounded linger teardown with explicit handling of failure and boundary conditions:
 \begin{enumerate}
-  \item \textbf{Handshake phase:} The sender transmits \texttt{START} with RTO initialized to $\text{rto\_init} = 1000\text{ ms}$, doubling RTO on timeout up to \texttt{-{}-max-retries} (logging \texttt{FAIL} and exiting 2 if exceeded). The receiver replies to every valid \texttt{START} (including late duplicates) with \nolinkurl{START_ACK}.
-  \item \textbf{Handshake isolation:} No RTT sample is taken during the handshake, and RTO resets to \nolinkurl{rto_init} before the first data packet is sent. Sampling the empty-queue handshake would seed an overly tight timer and induce premature timeouts across large initial windows.
-  \item \textbf{Data transfer \& measurement boundaries:} Completion time $T$ runs from the sender's first \texttt{DATA} \texttt{SEND} event to the \nolinkurl{ACK_RECV} event that advances $\text{base} = \text{total}$.
-  \item \textbf{Sender termination:} Logs \texttt{DONE} and exits 0 when $\text{base} = \text{total}$, or logs \texttt{FAIL} and exits 2 after \texttt{-{}-max-retries} consecutive timeouts on a single packet.
-  \item \textbf{Receiver \texttt{LINGER} \& \nolinkurl{idle_timeout}:} After delivering all packets, the receiver writes the file and enters \texttt{LINGER} (\texttt{-{}-linger-ms 3000}) to re-ACK retransmitted \texttt{DATA} or stray \texttt{START} frames before exiting 0. During data reception, inactivity exceeding \texttt{-{}-idle-timeout-ms} (default $150\text{ s} > \text{rto\_max} = 60\text{ s}$) writes any partial buffer, logs \texttt{FAIL}, and exits 2.
+  \item \textbf{Handshake phase:} The sender transmits \texttt{START} with RTO initialized to \nolinkurl{rto_init} $= 1000\text{ ms}$, doubling RTO on timeout up to \texttt{-{}-max-retries} attempts (logging \texttt{FAIL} and exiting 2 if exceeded). The receiver validates parameters on receipt: any difference in \texttt{arq}, \texttt{k}, \texttt{W}, or \nolinkurl{max_payload} logs \nolinkurl{CONFIG_MISMATCH} and exits immediately with code 1.
+  \item \textbf{Handshake RTT isolation:} Because the queue is empty during handshake exchange, sampling handshake RTT would produce an artificially tight RTO and trigger spurious timeouts across large initial bursts. No RTT sample is taken from \texttt{START}, and RTO resets cleanly to \nolinkurl{rto_init} before \texttt{DATA} packet 0 is sent.
+  \item \textbf{Duplicate / late \texttt{START} \& empty files:} The receiver replies to \emph{every} valid matching \texttt{START} with \nolinkurl{START_ACK}---both during data reception and while in \texttt{LINGER}---and the sender ignores extra \nolinkurl{START_ACK} frames once data transfer begins. If $\text{file\_size} = 0$ ($\text{total} = 0$ \texttt{DATA} packets), the sender completes immediately upon \nolinkurl{START_ACK} (exit 0) while the receiver writes a 0-byte file and enters \texttt{LINGER}.
+  \item \textbf{Data transfer, partial tail \& termination:} Completion time $T$ spans from the sender's first \texttt{DATA} \texttt{SEND} event to the \nolinkurl{ACK_RECV} event that advances $\text{base} = \text{total}$. Receiver file reconstruction pre-allocates \nolinkurl{file_size} bytes at handshake and copies accepted packet \texttt{abs} into byte range $[\text{abs}\cdot\text{max\_payload},\; \text{abs}\cdot\text{max\_payload} + \min(\text{len},\; \text{file\_size} - \text{offset}))$, gracefully accommodating partial final packets while ignoring $\text{abs} \ge \text{total}$. When $\text{base} = \text{total}$, the sender logs \texttt{DONE} and exits 0; if any single packet (or GBN base) exceeds \texttt{-{}-max-retries} consecutive timeouts, the sender logs \texttt{FAIL} and exits 2.
+  \item \textbf{Receiver \texttt{LINGER} \& \nolinkurl{idle_timeout}:} After delivering all \texttt{total} packets, the receiver flushes \texttt{-{}-out} and enters \texttt{LINGER} (\texttt{-{}-linger-ms 3000}, analogous to TCP \texttt{TIME\_WAIT}) to re-ACK retransmitted \texttt{DATA} if the final ACK was lost before logging \nolinkurl{LINGER_END} and exiting 0. Before completion, inactivity exceeding \nolinkurl{--idle-timeout-ms} (default $150\text{ s} > \text{rto\_max} = 60\text{ s}$) flushes any partial file, logs \texttt{FAIL}, and exits 2, ensuring backed-off senders never trigger false aborts while preventing indefinite hangs.
 \end{enumerate}
 
-\section{Sequence Numbers \& Window-Size Bounds}
-Both endpoints track absolute \nolinkurl{uint32_t} packet indices internally while reducing wire fields via $\text{abs} \bmod M$ ($M = 2^k$, $3 \le k \le 8$). Modular distances use a single helper:
+\section{Sequence Numbers, Reconstruction \& Window-Size Bounds}
+Both endpoints store absolute \nolinkurl{uint32_t} packet counters internally and reduce wire fields via $\text{abs} \bmod M$ ($M = 2^k$, $3 \le k \le 8$). Modular forward distances rely on one shared helper:
 \begin{equation}
 \text{fwd}(a, b) = \left(a + M - (b \bmod M)\right) \bmod M.
 \end{equation}
@@ -127,20 +137,20 @@ Both endpoints track absolute \nolinkurl{uint32_t} packet indices internally whi
 \toprule
 Endpoint & Event & Modular Processing Rule \\
 \midrule
-SR Sender & \texttt{ACK} $a$ & $\text{off} = \text{fwd}(a, \text{base})$. If $\text{off} < \text{nextseq} - \text{base}$, mark $n = \text{base} + \text{off}$ ACKed, sample RTT if never retx, advance \texttt{base} over contiguous ACKed packets; else log \nolinkurl{ACK_IGNORED}. \\
-GBN Sender & \texttt{ACK} $a$ & $\text{off} = \text{fwd}(a, \text{base})$. If $\text{off} < \text{nextseq} - \text{base}$, cumulatively ACK all packets $\le \text{base} + \text{off}$, sample RTT for $n = \text{base} + \text{off}$ if never retx, set $\text{base} = \text{base} + \text{off} + 1$, restart/stop base timer. \\
-SR Receiver & \texttt{DATA} $s$ & Check current window first: $\text{off} = \text{fwd}(s, \text{rcv\_base})$. If $\text{off} < W$ and $\text{rcv\_base} + \text{off} < \text{total}$, store at byte offset $(\text{rcv\_base}+\text{off})\cdot\text{max\_payload}$, send \texttt{ACK} $s$, slide \nolinkurl{rcv_base}. Else if $1 \le \text{fwd}(\text{rcv\_base}, s) \le W$, send duplicate \texttt{ACK} $s$ and drop data. \\
-GBN Receiver & \texttt{DATA} $s$ & Accept iff $s = (\text{expected} \bmod M)$ and $\text{expected} < \text{total}$: store, increment \texttt{expected}, ACK $(\text{expected}-1)\bmod M$. Otherwise discard and re-ACK $(\text{expected}-1)\bmod M$ if $\text{expected} > 0$. \\
-Stop-and-Wait & \texttt{DATA}/\texttt{ACK} & Executes the SR path with window clamped to $W=1$ (\texttt{arq=sw} in logs). \\
+SR Sender & \texttt{ACK} $a$ & Compute $\text{off} = \text{fwd}(a, \text{base})$. If $\text{off} < \text{nextseq} - \text{base}$, mark packet $n = \text{base} + \text{off}$ ACKed, sample RTT if $n$ was never retransmitted, and slide \texttt{base} over contiguous ACKed packets; otherwise log \nolinkurl{ACK_IGNORED}. \\
+GBN Sender & \texttt{ACK} $a$ & Compute $\text{off} = \text{fwd}(a, \text{base})$. If $\text{off} < \text{nextseq} - \text{base}$, cumulatively ACK all packets $\le n = \text{base} + \text{off}$, sample RTT for $n$ if never retransmitted, advance $\text{base} = n + 1$, and restart/stop the base timer; otherwise log \nolinkurl{ACK_IGNORED}. \\
+SR Receiver & \texttt{DATA} $s$ & \emph{Check current window first:} $\text{off} = \text{fwd}(s, \text{rcv\_base})$. If $\text{off} < W$ and $\text{rcv\_base} + \text{off} < \text{total}$, store payload at $(\text{rcv\_base} + \text{off})\cdot\text{max\_payload}$, emit \texttt{ACK} $s$, and advance \nolinkurl{rcv_base} across contiguous buffered slots. Else check old window: if $1 \le \text{fwd}(\text{rcv\_base}, s) \le W$ and $\le \text{rcv\_base}$, emit duplicate \texttt{ACK} $s$ and drop data. \\
+GBN Receiver & \texttt{DATA} $s$ & Accept iff $s = (\text{expected} \bmod M)$ and $\text{expected} < \text{total}$: store payload, increment \texttt{expected}, and send cumulative \texttt{ACK} $(\text{expected} - 1) \bmod M$. Otherwise discard packet and re-ACK $(\text{expected} - 1) \bmod M$ whenever $\text{expected} > 0$. \\
+Stop-and-Wait & \texttt{DATA}/\texttt{ACK} & Shares the SR implementation with $W$ forced to $1$ (recorded as \texttt{arq=sw} in logs). \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Theorem: Safe Window Limits (\texorpdfstring{$2^k - 1$ and $2^{k-1}$}{GBN and SR})}
-Let the sender's active window be $[b, b + W)$. Suppose all $W$ packets reach the receiver (advancing its state to $b+W$ in GBN or $[b+W, b+2W)$ in SR) while all $W$ ACKs are lost, forcing retransmission of $b \bmod M, \dots, (b+W-1)\bmod M$:
+Let the sender's active window cover absolute indices $[b, b + W)$. In the worst case, all $W$ \texttt{DATA} frames reach the receiver safely---advancing receiver state to $b + W$ (GBN) or $[b + W, b + 2W)$ (SR)---while all $W$ corresponding \texttt{ACK}s are lost. The sender times out and retransmits wire numbers $b \bmod M, \dots, (b + W - 1) \bmod M$:
 \begin{itemize}
-  \item \textbf{Go-Back-N (\boldmath$W \le 2^k - 1$):} The receiver accepts only $(b+W)\bmod M$. Retransmissions avoid aliasing onto $(b+W)\bmod M$ iff $W \not\equiv 0 \pmod{M}$ for all offsets $1..W$, i.e., $W \le 2^k - 1$. At $W = 2^k$, packet $b$ aliases to $b + 2^k$.
-  \item \textbf{Selective Repeat (\boldmath$W \le 2^{k-1}$):} Old window $[b, b+W)$ and new window $[b+W, b+2W)$ form $2W$ consecutive integers, distinct modulo $M$ iff $2W \le M \iff W \le 2^{k-1}$. At $W = 2^{k-1}+1$, packet $b$ aliases to $b+M$ inside the new window.
+  \item \textbf{Go-Back-N ($\mathbf{W \le 2^k - 1}$):} The receiver expects strictly $(b + W) \bmod M$. The $W$ retransmitted numbers remain disjoint from $(b + W) \bmod M$ iff $(b + j) \not\equiv (b + W) \pmod M$ for all $j \in \{0, \dots, W - 1\}$, i.e., $\mathbf{W \le M - 1 = 2^k - 1}$. At $W = 2^k$, packet $b$ carries $b \bmod M \equiv (b + 2^k) \bmod M$ and overwrites offset $b + M$.
+  \item \textbf{Selective Repeat ($\mathbf{W \le 2^{k-1}}$):} Old window $[b, b+W)$ and new window $[b+W, b+2W)$ span $2W$ consecutive integers, all distinct modulo $M$ iff $2W \le M \iff \mathbf{W \le 2^{k-1}}$. At $W = 2^{k-1} + 1$, old packet $b$ aliases to $b + M \in [b+W, b+2W)$ (for $W \ge 2$).
 \end{itemize}
 
 \begin{table}[H]
@@ -157,16 +167,16 @@ $k$ bits & Space $M = 2^k$ & GBN Safe Max ($2^k - 1$) & SR Safe Max ($2^{k-1}$) 
 \end{tabular}
 \end{table}
 
-Window sizes $1 \le W \le 2^k$ are permitted (with a warning above safe limits) and the SR receiver evaluates the current window \emph{before} the old window so overflowing windows reproduce textbook file-offset corruption rather than stalling.
+No hidden epoch or SACK bitmap is transmitted, and $1 \le W \le 2^k$ is intentionally permitted (issuing a warning above safe limits). Evaluating the SR current window \emph{before} the duplicate window guarantees that invalid window sizes demonstrate deterministic file-offset aliasing (Experiment~5) rather than silent stalling.
 
-\section{ACK Semantics, Timers \& Adaptive RTO (RFC 6298)}
-The sender runs a single-threaded \texttt{pselect()} loop driven by the earliest outstanding timer deadline. Every iteration transmits ready frames up to $W$, processes incoming ACKs, and fires expired deadlines:
+\section{ACK Semantics, Event Loop \& Adaptive RTO (RFC 6298)}
+The sender operates a single-threaded non-blocking \texttt{pselect()} event loop parameterized by the earliest pending timer deadline. Each loop iteration executes three ordered phases: (1) transmit new \texttt{DATA} frames while $\text{nextseq} < \text{base} + W$ and $\text{nextseq} < \text{total}$, (2) drain and validate all ready incoming \texttt{ACK} datagrams, and (3) fire expired retransmission deadlines:
 \begin{itemize}
-  \item \textbf{SW / GBN:} Single timer for \texttt{base} (GBN restarts whenever \texttt{base} advances; timeout resends all of $[\text{base}, \text{nextseq})$ and doubles RTO once).
-  \item \textbf{SR:} Per-packet deadline ($\text{send\_time} + \text{RTO}$); timeout resends only packet $n$, and RTO doubles \emph{only if $n = \text{base}$}, preventing $2^W$ explosion when a full burst times out together.
+  \item \textbf{SW / GBN:} One shared timer tracks \texttt{base}. On a cumulative ACK advancing \texttt{base}, GBN restarts the timer if packets remain unacknowledged ($\text{base} < \text{nextseq}$) or stops it when idle. Timeout resends all of $[\text{base}, \text{nextseq})$ and doubles RTO once per timeout event.
+  \item \textbf{SR:} Each unacknowledged packet $n$ maintains an independent deadline ($\text{send\_time}[n] + \text{RTO}$). Timeout retransmits \emph{only} expired packet $n$; RTO doubles \emph{only when $n = \text{base}$}, preventing $2^W$ multiplicative explosion if an entire burst times out simultaneously.
 \end{itemize}
 
-Adaptive timeouts follow RFC 6298 ($\alpha = 1/8$, $\beta = 1/4$, $K = 4$, $G = 1\,\mu\text{s}$ via \nolinkurl{CLOCK_MONOTONIC}, $\text{rto\_init} = 1000\text{ ms}$, $\text{rto\_min} = 200\text{ ms}$, $\text{rto\_max} = 60{,}000\text{ ms}$):
+Adaptive timeout computation follows RFC~6298 ($\alpha = 1/8$, $\beta = 1/4$, $K = 4$, $G = 1\,\mu\text{s}$ from \nolinkurl{CLOCK_MONOTONIC}, $\text{rto\_init} = 1000\text{ ms}$, $\text{rto\_min} = 200\text{ ms}$, $\text{rto\_max} = 60{,}000\text{ ms}$):
 \begin{align}
 \text{First sample } R: \quad \text{SRTT} &= R, \qquad \text{RTTVAR} = \frac{R}{2}, \\
 \text{RTTVAR} &\leftarrow (1-\beta)\,\text{RTTVAR} + \beta\,|\text{SRTT} - R|, \\
@@ -175,7 +185,7 @@ Adaptive timeouts follow RFC 6298 ($\alpha = 1/8$, $\beta = 1/4$, $K = 4$, $G = 
 \text{RTO}_{\text{backoff}} &\leftarrow \min\!\left(2\,\text{RTO},\; \text{rto\_max}\right).
 \end{align}
 
-\textbf{Karn's Rule \& Backoff Tuning:} Retransmissions never yield RTT samples. Setting $\text{rto\_min} = 200\text{ ms}$ (matching Linux \nolinkurl{TCP_RTO_MIN}) preserves adaptive tracking on the $48.35\text{ ms}$ baseline RTT. Default \texttt{-{}-backoff-reset 1} clears exponential backoff whenever an ACK advances \texttt{base} (keeping Karn RTT sampling strictly unchanged), preventing 60 s timer lockups observed under pure RFC 6298 (\texttt{-{}-backoff-reset 0}) in 10\% loss GBN.
+\textbf{Karn's Rule, Floor \& Backoff Tuning:} Retransmissions never yield RTT samples (SR checks \texttt{never\_retx[n]}; GBN samples \texttt{n = base + off} only if never retransmitted). Using $\text{rto\_min} = 200\text{ ms}$ (matching Linux \nolinkurl{TCP_RTO_MIN}) avoids masking RTT tracking at our $48.35\text{ ms}$ baseline RTT. Under pure RFC~6298 (\texttt{-{}-backoff-reset 0}), a GBN timeout marks all in-flight packets retransmitted, starving Karn sampling at $10\%$ loss and latching RTO at $60\text{ s}$ ($308.15\text{ s}$ vs.\ $8.95\text{ s}$ completion). Default \texttt{-{}-backoff-reset 1} clears backoff whenever an ACK advances \texttt{base} while keeping Karn RTT sampling unchanged.
 
 \section{Finite State Machine Diagrams}
 Figures 1--3 present the complete sender and receiver state machines for Stop-and-Wait, Go-Back-N, and Selective Repeat. Multi-branch self-loops are organized into numbered callout panels above their corresponding states.
@@ -204,16 +214,39 @@ Figures 1--3 present the complete sender and receiver state machines for Stop-an
 \section{Impairment Emulator Model \& Determinism}
 Forward (\texttt{fwd}) and reverse (\texttt{rev}) links operate independently across seven ordered processing stages per incoming datagram:
 \begin{enumerate}
-  \item \textbf{Per-packet scenario rules:} Deterministic rules matching type-specific index \texttt{tidx} bypass stages 2--5.
-  \item \textbf{Loss:} Drops \texttt{DATA} with probability \nolinkurl{loss_data} and \texttt{ACK} with \nolinkurl{loss_ack} (\texttt{START}/\nolinkurl{START_ACK} exempt from probabilistic loss).
-  \item \textbf{Single-bit corruption:} Logs packet metadata first, then flips one random bit with probability \texttt{corrupt}.
-  \item \textbf{Duplication:} Immediately enqueues a second copy with probability \texttt{duplicate} (consuming link serialization).
-  \item \textbf{Reordering hold:} Holds a packet with probability \texttt{reorder} until the next same-direction packet passes stages 1--4 or \nolinkurl{reorder_hold_max_ms} ($100\text{ ms}$) expires.
-  \item \textbf{FIFO link queue:} Capacity $\text{queue\_cap} = 128$ packets per direction (tail drop \texttt{qfull} when full). Uses UDP-payload bytes $L$ (1034 B DATA, 10 B ACK): $\text{tx\_start} = \max(\text{arrival}, \text{last\_tx\_end})$, $\text{tx\_end} = \text{tx\_start} + L \cdot 8 / R$.
-  \item \textbf{Propagation \& non-reordering jitter:} $\text{deliver\_at} = \max(\text{tx\_end} + d + U(-j,+j),\, \text{last\_deliver\_at})$.
+  \item \textbf{Per-packet scenario rules:} Deterministic rules matching type-specific arrival index \texttt{tidx} or wire number/occurrence bypass random stages 2--5.
+  \item \textbf{Loss:} Drops \texttt{DATA} with probability \nolinkurl{loss_data} and \texttt{ACK} with \nolinkurl{loss_ack} (\texttt{START}/\nolinkurl{START_ACK} are exempt from random loss).
+  \item \textbf{Single-bit corruption:} Inspects and logs packet metadata first, then flips one uniformly random bit with probability \texttt{corrupt}.
+  \item \textbf{Duplication:} Enqueues a second identical datagram copy immediately behind the original with probability \texttt{duplicate} (consuming link serialization).
+  \item \textbf{Reordering hold:} Holds a datagram with probability \texttt{reorder} until the next same-direction frame clears stages 1--4 or \nolinkurl{reorder_hold_max_ms} ($100\text{ ms}$) expires.
+  \item \textbf{FIFO link queue:} Capacity $\text{queue\_cap} = 128$ packets per direction (tail drop \texttt{qfull} when full). Uses UDP-payload bytes $L$ ($1034\text{ B}$ DATA, $10\text{ B}$ ACK; IP/UDP headers excluded): $\text{tx\_start} = \max(\text{arrival}, \text{last\_tx\_end})$, $\text{tx\_end} = \text{tx\_start} + L \cdot 8 / R$.
+  \item \textbf{Propagation \& non-reordering jitter:} $\text{deliver\_at} = \max(\text{tx\_end} + d + U(-j,+j),\, \text{last\_deliver\_at})$ so jitter never reorders traffic; deterministic \texttt{delay} rules apply afterward without ordering clamps.
 \end{enumerate}
 
-Pending deliveries use a min-heap ordered by \nolinkurl{deliver_at}; the event loop wakes \texttt{-{}-spin-us} prior to deadlines ($200\,\mu\text{s}$ Linux, $1\text{ ms}$ macOS with $2\text{ ms}$ sleep slicing) and busy-polls to remove OS timer slack. Randomness uses a counter-based \nolinkurl{splitmix64}$(\text{seed} \oplus (d \ll 56) \oplus i)$ generator drawing six fixed random values per arrival $i$ so timing shifts never alter impairment reproducibility.
+Pending deliveries sit in a min-heap ordered by \nolinkurl{deliver_at}; the event loop wakes \texttt{-{}-spin-us} prior to deadlines ($200\,\mu\text{s}$ Linux, $1\text{ ms}$ macOS with $2\text{ ms}$ sleep slicing) and busy-polls to remove OS timer slack. Randomness uses a counter-based \nolinkurl{splitmix64}$(\text{seed} \oplus (d \ll 56) \oplus i)$ generator drawing all six decisions per arrival $i$, preserving identical impairments under minor timing shifts.
+
+\section{Runtime Configuration \& Scenario Grammar}
+All protocol parameters, timer limits, and channel impairments are configurable at run time without recompiling via CLI flags and scenario files:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Binary & Key Options & Defaults \& Behavior \\
+\midrule
+\texttt{sender} & \nolinkurl{--arq}, \nolinkurl{--window}, \texttt{-{}-k}, \nolinkurl{--payload} & Defaults: \texttt{sr}, $W=16$ (forced $1$ for \texttt{sw}), $k=7$ ($3..8$), $1024\text{ B}$. Required: \nolinkurl{--file}, \nolinkurl{--log}. \\
+\texttt{sender} (RTO) & \nolinkurl{--rto-init}, \nolinkurl{--rto-min}, \nolinkurl{--rto-max}, \nolinkurl{--max-retries}, \nolinkurl{--backoff-reset} & Defaults: $1000\text{ ms}$, $200\text{ ms}$, $60{,}000\text{ ms}$, $50$, backoff reset \texttt{1} (progress cancels backoff; \texttt{0} selects pure RFC~6298). \\
+\texttt{receiver} & \nolinkurl{--port}, \nolinkurl{--linger-ms}, \nolinkurl{--idle-timeout-ms} & Defaults: port $7000$, $3000\text{ ms}$, $150{,}000\text{ ms}$ ($> \text{rto\_max}$). Validates \texttt{arq/W/k/payload} at \texttt{START}. Required: \nolinkurl{--out}, \nolinkurl{--log}. \\
+\texttt{emulator} & \nolinkurl{--scenario}, \nolinkurl{--seed}, \nolinkurl{--set}, \nolinkurl{--sender-port}, \nolinkurl{--receiver-port}, \nolinkurl{--spin-us} & Defaults: Socket~A $6000$, Socket~B $6001$, target \nolinkurl{127.0.0.1:7000}, spin $200\,\mu\text{s}$ Linux ($1000\,\mu\text{s}$ macOS). Repeatable \nolinkurl{--set key=value}. \\
+\bottomrule
+\end{tabularx}
+\caption{Runtime CLI options exposed by \texttt{sender}, \texttt{receiver}, and \texttt{emulator}.}
+\end{table}
+
+Scenario files use \texttt{key = value} syntax (\texttt{\#} comments, overridden in order by \texttt{-{}-set}): symmetric/directional link parameters (\nolinkurl{rate_bps}, \nolinkurl{rate_fwd_bps}, \nolinkurl{rate_rev_bps}, \nolinkurl{delay_ms}, \nolinkurl{jitter_ms}, \nolinkurl{queue_cap}), impairment probabilities (\nolinkurl{loss_data}, \nolinkurl{loss_ack}, \nolinkurl{corrupt}, \nolinkurl{duplicate}, \nolinkurl{reorder}, \nolinkurl{reorder_hold_max_ms}), \texttt{seed}, and deterministic per-packet rules:
+\begin{center}
+\small\texttt{rule <drop|delay|corrupt|duplicate> <data|ack|start|start\_ack|any> <idx=N|idx=A-B|seq=S [occ=N]> [ms=D]}
+\end{center}
 
 \section{Event Log Format \& Scope Constraints}
 All three binaries write \texttt{\#} metadata headers followed by synchronized \nolinkurl{CLOCK_MONOTONIC} ($\mu\text{s}$) CSV lines:
@@ -233,6 +266,6 @@ Emulator (\texttt{E}) & \texttt{PEER}, \texttt{IN} (\texttt{tidx}, \texttt{retx}
 \end{tabularx}
 \end{table}
 
-\noindent\textbf{Known Constraints:} One unidirectional transfer per receiver process; single dynamically learned sender on emulator socket A; bounded 100 ms reorder hold; UDP-payload-only serialization accounting; no fast retransmit; POSIX/C11 Linux target (also compiles cleanly on macOS).
+\noindent\textbf{Known Constraints:} One unidirectional transfer per receiver process; single dynamically learned sender on emulator Socket~A; bounded $100\text{ ms}$ reorder hold; UDP-payload-only serialization accounting; no fast retransmit; POSIX/C11 Linux target (also compiles cleanly on macOS).
 
 \end{document}
