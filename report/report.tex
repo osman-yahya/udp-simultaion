@@ -81,9 +81,9 @@ Timer accuracy is preserved by scheduling deadlines from exact simulated transmi
 \subsection{Binary Packet Format \& Field Justifications}
 All datagrams share a fixed 10-byte binary header serialized field-by-field in network byte order (big-endian) by \nolinkurl{pkt_encode} and \nolinkurl{pkt_decode} in \nolinkurl{src/common/proto.c}. Direct transmission of raw C structs is avoided to eliminate compiler padding and host endianness hazards.
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}rrlX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}rr>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Offset & Size (B) & Field & Purpose \& Validation Rules \\
 \midrule
@@ -156,9 +156,9 @@ Figures~\ref{fig:fsm_sw}--\ref{fig:fsm_sr} depict the complete sender and receiv
 \section{Experimental Methodology \& Metric Definitions}
 All five experiments build from the baseline configuration summarized in Table~\ref{tab:baseline}. Because probabilistic runs execute with a single fixed PRNG seed (\texttt{seed = 1}), each run yields one deterministic sample path; accordingly, our theoretical comparisons evaluate both asymptotic analytical expectations and realised-count benchmarks derived directly from \nolinkurl{emulator.log}. All three processes write microsecond-resolution CSV records synchronized against the host \nolinkurl{CLOCK_MONOTONIC} clock, and \nolinkurl{analysis/metrics.py} computes every reported figure strictly from those logs:
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}llX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Parameter & Baseline Value & Notes \& Role in Experiments \\
 \midrule
@@ -506,9 +506,9 @@ Joining \nolinkurl{sender.log} and \nolinkurl{receiver.log} reveals the exact pa
 \section{Conclusion \& Comparative Summary}
 Experimental evaluation across 176 deterministic runs demonstrates that protocol performance depends strongly on matching ARQ recovery semantics and window sizing to link characteristics:
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}llllX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Protocol & Ideal Peak $U$ & Loss / Reorder Resilience & ACK Loss & Primary Trade-off \\
 \midrule
@@ -532,9 +532,9 @@ Overall, Selective Repeat achieves the highest resilience under data loss, bit c
 \end{itemize}
 
 \section{Division of Work}
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}llX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}l>{\raggedright\arraybackslash}X@{}}
 \toprule
 Team Member & ID & Responsibilities \\
 \midrule

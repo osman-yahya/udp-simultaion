@@ -450,12 +450,13 @@ The architecture enforces strict network isolation through three independent, si
 Every UDP datagram begins with a fixed 10-byte binary header serialized field-by-field in big-endian network byte order by \nolinkurl{pkt_encode} and \nolinkurl{pkt_decode} (\nolinkurl{src/common/proto.c}). Raw C structs are never transmitted directly on the wire, preventing compiler structure-padding differences and host-endianness mismatches.
 
 \begin{center}
-\small\texttt{[ offset 0: type (1B) | 1: flags (1B) | 2..3: num (2B) | 4..5: len (2B) | 6..9: crc32 (4B) | 10..: payload (len B) ]}
+\footnotesize\texttt{[ 0: type (1B) | 1: flags (1B) | 2..3: num (2B) | 4..5: len (2B) ]}\\[2pt]
+\footnotesize\texttt{[ 6..9: crc32 (4B) | 10..: payload (len B) ]}
 \end{center}
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}rrllX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}rrll>{\raggedright\arraybackslash}X@{}}
 \toprule
 Offset & Size (B) & Field & Wire Type & Semantics \& Validation Rules \\
 \midrule
@@ -472,12 +473,13 @@ Offset & Size (B) & Field & Wire Type & Semantics \& Validation Rules \\
 The \texttt{START} frame carries a fixed 14-byte big-endian parameter block immediately following the 10-byte wire header:
 
 \begin{center}
-\small\texttt{[ 0..7: file\_size (8B) | 8: arq (1B) | 9: k (1B) | 10..11: W (2B) | 12..13: max\_payload (2B) ]}
+\footnotesize\texttt{[ 0..7: file\_size (8B) | 8: arq (1B) | 9: k (1B) ]}\\[2pt]
+\footnotesize\texttt{[ 10..11: W (2B) | 12..13: max\_payload (2B) ]}
 \end{center}
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}rrllX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}rrll>{\raggedright\arraybackslash}X@{}}
 \toprule
 Offset & Size (B) & Field & Wire Type & Meaning \\
 \midrule
@@ -513,9 +515,9 @@ Both endpoints store absolute \nolinkurl{uint32_t} packet counters internally an
 \text{fwd}(a, b) = \left(a + M - (b \bmod M)\right) \bmod M.
 \end{equation}
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}llX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Endpoint & Event & Modular Processing Rule \\
 \midrule
@@ -610,9 +612,9 @@ Pending deliveries sit in a min-heap ordered by \nolinkurl{deliver_at}; the even
 \section{Runtime Configuration \& Scenario Grammar}
 All protocol parameters, timer limits, and channel impairments are configurable at run time without recompiling via CLI flags and scenario files:
 
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}llX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Binary & Key Options & Defaults \& Behavior \\
 \midrule
@@ -627,7 +629,8 @@ Binary & Key Options & Defaults \& Behavior \\
 
 Scenario files use \texttt{key = value} syntax (\texttt{\#} comments, overridden in order by \texttt{-{}-set}): symmetric/directional link parameters (\nolinkurl{rate_bps}, \nolinkurl{rate_fwd_bps}, \nolinkurl{rate_rev_bps}, \nolinkurl{delay_ms}, \nolinkurl{jitter_ms}, \nolinkurl{queue_cap}), impairment probabilities (\nolinkurl{loss_data}, \nolinkurl{loss_ack}, \nolinkurl{corrupt}, \nolinkurl{duplicate}, \nolinkurl{reorder}, \nolinkurl{reorder_hold_max_ms}), \texttt{seed}, and deterministic per-packet rules:
 \begin{center}
-\small\texttt{rule <drop|delay|corrupt|duplicate> <data|ack|start|start\_ack|any> <idx=N|idx=A-B|seq=S [occ=N]> [ms=D]}
+\footnotesize\texttt{rule <drop|delay|corrupt|duplicate> <data|ack|start|start\_ack|any>}\\[2pt]
+\footnotesize\texttt{     <idx=N|idx=A-B|seq=S [occ=N]> [ms=D]}
 \end{center}
 
 \section{Event Log Format \& Scope Constraints}
@@ -635,9 +638,9 @@ All three binaries write \texttt{\#} metadata headers followed by synchronized \
 \begin{center}
 \texttt{t\_us, prog, event, dir, type, seq, abs, plen, bytes, info}
 \end{center}
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{@{}lX@{}}
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Process & Key Recorded Events \\
 \midrule
