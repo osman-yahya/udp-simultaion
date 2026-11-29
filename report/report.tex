@@ -1,7 +1,7 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[margin=22mm]{geometry}
+\usepackage[margin=25mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -21,26 +21,27 @@
 \usepackage[hidelinks]{hyperref}
 
 \urlstyle{tt}
-\setstretch{1.20}
-\setlength{\parskip}{8pt plus 2pt minus 1pt}
+\setstretch{1.32}
+\setlength{\parskip}{11pt plus 2pt minus 1pt}
 \setlength{\parindent}{0pt}
-\setlength{\emergencystretch}{3em}
+\sloppy
+\setlength{\emergencystretch}{4em}
 
-\titlespacing*{\section}{0pt}{20pt plus 4pt minus 2pt}{9pt plus 2pt}
-\titlespacing*{\subsection}{0pt}{15pt plus 3pt minus 2pt}{7pt plus 2pt}
-\setlist{itemsep=6pt, parsep=2pt, topsep=8pt, leftmargin=1.8em}
+\titlespacing*{\section}{0pt}{26pt plus 5pt minus 2pt}{12pt plus 3pt}
+\titlespacing*{\subsection}{0pt}{20pt plus 4pt minus 2pt}{9pt plus 2pt}
+\setlist{itemsep=8pt, parsep=3pt, topsep=11pt, leftmargin=1.8em}
 
-\renewcommand{\arraystretch}{1.30}
-\setlength{\intextsep}{16pt plus 3pt minus 3pt}
-\setlength{\textfloatsep}{16pt plus 3pt minus 3pt}
-\captionsetup{skip=8pt, font=small}
+\renewcommand{\arraystretch}{1.40}
+\setlength{\intextsep}{22pt plus 4pt minus 4pt}
+\setlength{\textfloatsep}{22pt plus 4pt minus 4pt}
+\captionsetup{skip=10pt, font=small}
 
 \AtBeginDocument{%
-  \setlength{\abovedisplayskip}{13pt plus 3pt minus 2pt}%
-  \setlength{\belowdisplayskip}{13pt plus 3pt minus 2pt}%
-  \setlength{\abovedisplayshortskip}{9pt plus 2pt minus 2pt}%
-  \setlength{\belowdisplayshortskip}{9pt plus 2pt minus 2pt}%
-  \setlength{\jot}{7pt}%
+  \setlength{\abovedisplayskip}{18pt plus 4pt minus 2pt}%
+  \setlength{\belowdisplayskip}{18pt plus 4pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{14pt plus 3pt minus 2pt}%
+  \setlength{\belowdisplayshortskip}{14pt plus 3pt minus 2pt}%
+  \setlength{\jot}{10pt}%
 }
 
 \definecolor{ituBlue}{HTML}{0072B2}
@@ -61,7 +62,7 @@ User Datagram Protocol (UDP) provides an unreliable, connectionless datagram ser
 
 The system consists of three independent single-threaded processes communicating strictly via UDP datagrams: \texttt{sender}, \texttt{emulator}, and \texttt{receiver}. Every datagram crosses the impairment emulator, which exposes socket A (default port 6000) to the sender and socket B (default port 6001) to the receiver (default port 7000). The receiver replies solely to socket B and never learns the sender's address.
 
-Within the full-duplex emulator, forward (\texttt{fwd}: sender $\rightarrow$ receiver) and reverse (\texttt{rev}: receiver $\rightarrow$ sender) directions maintain independent FIFO link queues (rate $R$, capacity 128 packets), propagation delays, non-reordering jitter, and delivery min-heaps ordered by computed deadlines. Each arriving datagram passes seven ordered stages: (1) per-packet scenario rules, (2) probabilistic \texttt{DATA}/\texttt{ACK} loss, (3) single-bit corruption (after inspecting header type/seq for logging), (4) duplication, (5) reordering hold (bounded by \nolinkurl{reorder_hold_max_ms} $= 100\text{ ms}$), (6) FIFO serialization ($\text{tx\_start} = \max(\text{arrival}, \text{last\_tx\_end})$, $\text{tx\_end} = \text{tx\_start} + L\cdot 8/R$), and (7) propagation delay plus jitter constrained by $\text{deliver\_at} = \max(\text{deliver\_at}, \text{last\_deliver\_at})$. Randomness uses a custom counter-based \texttt{splitmix64(seed $\oplus$ (d << 56) $\oplus$ i)} PRNG drawing six fixed decisions per packet index $i$, ensuring identical scenarios and seeds reproduce identical runs even under slight timing shifts.
+Within the full-duplex emulator, forward (\texttt{fwd}: sender $\rightarrow$ receiver) and reverse (\texttt{rev}: receiver $\rightarrow$ sender) directions maintain independent FIFO link queues (rate $R$, capacity 128 packets), propagation delays, non-reordering jitter, and delivery min-heaps ordered by computed deadlines. Each arriving datagram passes seven ordered stages: (1) per-packet scenario rules, (2) probabilistic \texttt{DATA}/\texttt{ACK} loss, (3) single-bit corruption (after inspecting header type/seq for logging), (4) duplication, (5) reordering hold (bounded by \nolinkurl{reorder_hold_max_ms} $= 100\text{ ms}$), (6) FIFO serialization ($\text{tx\_start} = \max(\text{arrival}, \text{last\_tx\_end})$, $\text{tx\_end} = \text{tx\_start} + L\cdot 8/R$), and (7) propagation delay plus jitter constrained by $\text{deliver\_at} = \max(\text{deliver\_at}, \text{last\_deliver\_at})$. Randomness uses a custom counter-based \nolinkurl{splitmix64}$(\text{seed} \oplus (d \ll 56) \oplus i)$ PRNG drawing six fixed decisions per packet index $i$, ensuring identical scenarios and seeds reproduce identical runs even under slight timing shifts.
 
 \section{Protocol Specification \& State Machines}
 \subsection{Binary Packet Format \& Field Justifications}
@@ -93,16 +94,16 @@ Both endpoints maintain absolute \nolinkurl{uint32_t} counters internally and re
 
 Retransmission timeouts follow RFC 6298 with $\alpha = 1/8$, $\beta = 1/4$, $K = 4$, $G = 1\,\mu\text{s}$ (\nolinkurl{CLOCK_MONOTONIC}), $\text{rto\_init} = 1000\text{ ms}$, $\text{rto\_max} = 60{,}000\text{ ms}$, and Karn's rule (retransmissions and the handshake yield no RTT samples):
 \begin{align}
-\text{RTTVAR} &\leftarrow (1-\beta)\text{RTTVAR} + \beta|\text{SRTT} - R|, \qquad
-\text{SRTT} \leftarrow (1-\alpha)\text{SRTT} + \alpha R, \\
-\text{RTO} &= \text{clamp}\!\left(\text{SRTT} + \max(G, 4\,\text{RTTVAR}),\; \text{rto\_min},\; \text{rto\_max}\right), \qquad
-\text{RTO} \leftarrow \min(2\,\text{RTO},\; \text{rto\_max}).
+\text{RTTVAR} &\leftarrow (1-\beta)\,\text{RTTVAR} + \beta\,|\text{SRTT} - R|, \\
+\text{SRTT} &\leftarrow (1-\alpha)\,\text{SRTT} + \alpha\,R, \\
+\text{RTO} &= \text{clamp}\!\left(\text{SRTT} + \max(G,\, 4\,\text{RTTVAR}),\; \text{rto\_min},\; \text{rto\_max}\right), \\
+\text{RTO}_{\text{backoff}} &\leftarrow \min\!\left(2\,\text{RTO},\; \text{rto\_max}\right).
 \end{align}
 
 \textbf{Design Justifications (Deviations \& Tuning):}
 \begin{enumerate}
   \item \textbf{\nolinkurl{rto_min} $= 200\text{ ms}$ (vs.\ RFC 6298's 1 s):} At our baseline $\text{RTT}_0 \approx 48.35\text{ ms}$, a 1 s floor would dominate every timeout and obscure RTT tracking in Experiment 3; 200 ms matches Linux TCP (\nolinkurl{TCP_RTO_MIN}).
-  \item \textbf{Backoff reset on progress (\texttt{-{}-backoff-reset 1}, default):} Under pure RFC 6298 + Karn (\texttt{-{}-backoff-reset 0}), a GBN timeout turns every in-flight packet into a retransmission; under 10\% loss GBN can go many round trips without a valid RTT sample, inflating RTO to 60 s (308.15 s completion vs.\ 8.95 s). Cancelling backoff whenever an ACK advances \texttt{base} leaves Karn's RTT sampling unchanged while preventing artificial timer stalls. Both timer sets are compared in Sections 5, 7, and 8.
+  \item \textbf{Backoff reset on progress (\texttt{-{}-backoff-reset 1}, default):} Under pure RFC 6298 + Karn (\texttt{-{}-backoff-reset 0}), a GBN timeout turns every in-flight packet into a retransmission; under 10\% loss GBN can go many round trips without a valid RTT sample, inflating RTO to 60 s (308.15 s completion vs.\ 8.95 s). Cancelling backoff whenever an ACK advances \texttt{base} leaves Karn's RTT sampling unchanged while preventing artificial timer stalls. Both timer sets are compared in Experiments 2, 4, and 5.
   \item \textbf{Receiver \nolinkurl{idle_timeout} $= 150\text{ s}$ ($> \text{rto\_max}$):} Prevents the receiver from giving up on a sender that has validly backed off to 60 s (observed in Exp 5 GBN $k=4, W=1$).
   \item \textbf{SR single-base backoff:} When a burst of $W$ SR timers expires together, RTO doubles only when the expiring packet is \texttt{base}, preventing $2^W$ explosion.
 \end{enumerate}
@@ -112,21 +113,21 @@ Each protocol's sender and receiver state machines are shown full-width below (F
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sw.pdf}\caption{Sender -- Stop-and-Wait ($W=1$)}\end{subfigure}\\[10pt]
+  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sw.pdf}\caption{Sender -- Stop-and-Wait ($W=1$)}\end{subfigure}\\[12pt]
   \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/receiver_sw.pdf}\caption{Receiver -- Stop-and-Wait ($W=1$)}\end{subfigure}
   \caption{Stop-and-Wait finite state machines for sender and receiver.}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_gbn.pdf}\caption{Sender -- Go-Back-N}\end{subfigure}\\[10pt]
+  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_gbn.pdf}\caption{Sender -- Go-Back-N}\end{subfigure}\\[12pt]
   \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/receiver_gbn.pdf}\caption{Receiver -- Go-Back-N}\end{subfigure}
   \caption{Go-Back-N finite state machines for sender and receiver.}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sr.pdf}\caption{Sender -- Selective Repeat}\end{subfigure}\\[10pt]
+  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sr.pdf}\caption{Sender -- Selective Repeat}\end{subfigure}\\[12pt]
   \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/receiver_sr.pdf}\caption{Receiver -- Selective Repeat}\end{subfigure}
   \caption{Selective Repeat finite state machines for sender and receiver.}
 \end{figure}
@@ -137,7 +138,7 @@ All experiments start from the baseline configuration using a fixed deterministi
   \item \textbf{Completion time ($T$):} $t(\text{first sender ACK\_RECV with base == total}) - t(\text{first sender SEND})$, excluding handshake.
   \item \textbf{Goodput:} $\text{file\_bytes} \times 8 / T$ (bit/s, $\text{file\_bytes} = 262{,}144$).
   \item \textbf{Retransmission overhead:} $\sum \text{bytes}(\texttt{RETX}) / \sum \text{bytes}(\texttt{SEND} + \texttt{RETX})$ for \texttt{DATA} datagrams.
-  \item \textbf{Link utilization ($U$):} $\sum (\text{tx\_end} - \text{tx\_start}) / T$ over emulator \texttt{SCHED} lines with \texttt{dir=fwd, type=DATA, retx=0, copy=0}.
+  \item \textbf{Link utilization ($U$):} $\sum (\text{tx\_end} - \text{tx\_start}) / T$ over emulator \texttt{SCHED} lines matching \nolinkurl{dir=fwd}, \nolinkurl{type=DATA}, \nolinkurl{retx=0}, \nolinkurl{copy=0}.
   \item \textbf{Integrity:} Boolean equality $\text{SHA-256}(\text{original}) = \text{SHA-256}(\text{received})$.
   \item \textbf{RTT / RTO \& Diagnostics:} Per-sample \nolinkurl{rtt.csv} series plus \nolinkurl{retx_already_received} and \nolinkurl{retx_prev_copy_intact}.
 \end{itemize}
@@ -148,10 +149,11 @@ Zero impairments across SW ($W=1$), GBN, and SR for $W \in \{1,2,4,8,16,32\}$. W
 \begin{align}
 T_{\text{DATA}} &= \frac{1034 \times 8}{10^6} = 8.272\text{ ms}, \qquad
 T_{\text{ACK}} = \frac{10 \times 8}{10^6} = 0.080\text{ ms}, \\
-\text{RTT}_0 &= T_{\text{DATA}} + 2d + T_{\text{ACK}} = 48.352\text{ ms}, \qquad
-W^* = \left\lceil \frac{\text{RTT}_0}{T_{\text{DATA}}} \right\rceil = \left\lceil \frac{48.352}{8.272} \right\rceil = 6\text{ packets}, \\
+\text{RTT}_0 &= T_{\text{DATA}} + 2d + T_{\text{ACK}} = 48.352\text{ ms}, \\
+W^* &= \left\lceil \frac{\text{RTT}_0}{T_{\text{DATA}}} \right\rceil = \left\lceil \frac{48.352}{8.272} \right\rceil = 6\text{ packets}, \\
 \text{RTT}(W) &\approx \max\!\left(\text{RTT}_0,\; W \cdot T_{\text{DATA}}\right), \\
-T(W) &= \begin{cases} (\lceil N/W \rceil - 1)\,\text{RTT}_0 + (N_{\text{last}} - 1)\,T_{\text{DATA}} + \text{RTT}_0, & W \cdot T_{\text{DATA}} < \text{RTT}_0 \text{ (window-limited)}, \\[4pt] (N - 1)\,T_{\text{DATA}} + \text{RTT}_0 = 2.1577\text{ s}, & W \ge W^* \text{ (link-limited, } U_{\max}=98.14\%\text{)}. \end{cases}
+T(W) &= \begin{cases} (\lceil N/W \rceil - 1)\,\text{RTT}_0 + (N_{\text{last}} - 1)\,T_{\text{DATA}} + \text{RTT}_0, & W < W^*, \\[6pt] (N - 1)\,T_{\text{DATA}} + \text{RTT}_0 = 2.1577\text{ s}, & W \ge W^*, \end{cases} \\
+U_{\max} &= \frac{N \cdot T_{\text{DATA}}}{T(W^*)} = \frac{256 \times 8.272}{2157.71} = 98.14\%.
 \end{align}
 
 \subsection{Raw Data \& Theory Comparison}
@@ -191,8 +193,8 @@ All timeout-free runs match theory within $+0.01\%$ to $+0.67\%$ (the small exce
 Data loss $p \in \{0, 0.05, 0.10\}$ at baseline (SW $W=1$, GBN $W=16$, SR $W=16$, $\text{seed}=1$). With geometric transmissions per packet (mean $1/(1-p)$), expected losses are $E[\text{losses}] = Np/(1-p)$ (13.47 at 5\%, 28.44 at 10\%):
 \begin{align}
 T_{\text{SW}} &\approx N\,\text{RTT}_0 + \sum_{\text{timeouts}} \text{RTO}_i, \\
-\text{Overhead}_{\text{SR}} &= p, \qquad
-\text{Overhead}_{\text{GBN}} \approx \frac{Wp}{1 - p + Wp}.
+\text{Overhead}_{\text{SR}} &= p, \\
+\text{Overhead}_{\text{GBN}} &\approx \frac{Wp}{1 - p + Wp}.
 \end{align}
 
 \subsection{Raw Data \& Pure RFC 6298 Comparison}
@@ -320,8 +322,8 @@ Given window $[b, b+W)$ modulo $M = 2^k$, suppose the receiver accepts all $W$ p
 Each scenario drops one consecutive block of ACKs starting at index 100 (\texttt{idx=100-104}, \texttt{100-107}, \texttt{100-108}, \texttt{100-115}) across all $W \in [1, W_{\text{fail}}]$ plus a deterministic repeat (\texttt{rep2}).
 
 \subsection{Complete Raw Data (All 42 Runs)}
-\begin{scriptsize}\setlength{\tabcolsep}{2.6pt}
-\begin{longtable}{@{}llrrrrrrllp{2.35cm}@{}}
+\begin{scriptsize}\setlength{\tabcolsep}{2.2pt}
+\begin{longtable}{@{}llrrrrrrllp{2.2cm}@{}}
 \toprule
 Run & ARQ & $k$ & $W$ & $T$ (s) & $U$ & Retx & TO & Integrity & Received SHA-256 & Notes \\
 \midrule
@@ -395,7 +397,7 @@ Every window up to $2^{k-1}$ (SR) and $2^k-1$ (GBN) preserves file integrity; $W
 Team Member & ID & Responsibilities \\
 \midrule
 Osman Yahya Ak{\i}nc{\i} & 150230106 & C11/POSIX implementation (\texttt{sender}, \texttt{receiver}, \texttt{emulator}, \nolinkurl{src/common/}), unit \& integration tests, run automation \& experiment execution (\texttt{scripts/}, \texttt{experiments/}, \texttt{runs/}), \nolinkurl{PROTOCOL.md}, \nolinkurl{LOGFORMAT.md}, FSM \texttt{.dot}/\texttt{.svg}, \texttt{helper/}, \nolinkurl{overview.html}, \nolinkurl{explainer.html}. \\
-S\"uleyman Enis Ota\u{g} & 150230023 & Mathematical derivations \& theory verification (\nolinkurl{analysis/theory.py}), plotting pipeline (\nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}), quantitative analysis \& interpretation of Experiments 1--5 (incl.\ Exp 3 GBN prediction and RFC comparison), Technical Report authoring (\nolinkurl{report/report.pdf}, \nolinkurl{report/report.tex}), README/submission updates. \\
+S\"uleyman Enis Ota\u{g} & 150230023 & Mathematical derivations \& theory verification (\nolinkurl{analysis/theory.py}), plotting \& FSM rendering pipeline (\nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}), quantitative analysis \& interpretation of Experiments 1--5 (incl.\ Exp 3 GBN prediction and RFC comparison), Technical Report \& Protocol Specification authoring (\nolinkurl{report/report.pdf}, \nolinkurl{report/report.tex}, \nolinkurl{report/protocol_spec.pdf}, \nolinkurl{report/protocol_spec.tex}), live demo guide (\nolinkurl{docs/DEMO_GUIDE.md}), and README/submission updates. \\
 Joint (Both) & --- & Core design decisions (packet format, \texttt{RETX}/\texttt{START}, RFC 6298 defaults, \texttt{-{}-backoff-reset 1}, \nolinkurl{idle_timeout} $= 150\text{ s}$), theory cross-validation, and live demo preparation. \\
 \bottomrule
 \end{tabularx}
@@ -405,7 +407,7 @@ Joint (Both) & --- & Core design decisions (packet format, \texttt{RETX}/\texttt
 Two AI tools were used transparently while the team maintained full responsibility for correctness, reproducibility, and originality:
 \begin{itemize}
   \item \textbf{Claude Code (Anthropic):} Implemented the C11/POSIX codebase, unit/integration tests, experiment runner scripts, and \nolinkurl{metrics.py}/\nolinkurl{aggregate.py} from the team's specification; diagnosed macOS timer coalescing (\texttt{-{}-spin-us}) and GBN Karn-backoff stalls; drafted \nolinkurl{README.md}, \nolinkurl{PROTOCOL.md}, \nolinkurl{LOGFORMAT.md}, FSM sources, \texttt{helper/}, and HTML overview/explainer pages.
-  \item \textbf{Google Antigravity (Gemini):} Built \nolinkurl{analysis/theory.py}, \nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}, and \nolinkurl{report/build_report.py}; formatted the English Technical Report in HTML/PDF and Overleaf-ready LaTeX; and updated \nolinkurl{README.md} and \nolinkurl{AI_USAGE.md}.
+  \item \textbf{Google Antigravity (Gemini):} Built \nolinkurl{analysis/theory.py}, \nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}, \nolinkurl{report/build_report.py}, and \nolinkurl{report/build_protocol_spec.py}; formatted the Technical Report and standalone Protocol Specification in HTML/PDF and Overleaf-ready LaTeX; authored \nolinkurl{docs/DEMO_GUIDE.md}; and updated \nolinkurl{README.md} and \nolinkurl{AI_USAGE.md}.
 \end{itemize}
 
 \end{document}

@@ -6,14 +6,14 @@
 <style>
 @page {
   size: A4;
-  margin: 20mm 18mm 20mm 18mm;
+  margin: 22mm 20mm 22mm 20mm;
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt sans-serif; color: #666; }
 }
 * { box-sizing: border-box; }
 body {
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-  font-size: 10.4pt;
-  line-height: 1.66;
+  font-size: 10.6pt;
+  line-height: 1.78;
   color: #1c242b;
   margin: 0;
   padding: 0;
@@ -21,8 +21,8 @@ body {
 }
 .cover {
   border-bottom: 2px solid #0072B2;
-  padding-bottom: 16px;
-  margin-bottom: 22px;
+  padding-bottom: 20px;
+  margin-bottom: 28px;
 }
 .kicker {
   font-size: 9pt;
@@ -32,40 +32,40 @@ body {
   color: #0072B2;
 }
 h1 {
-  font-size: 20pt;
-  margin: 6px 0 8px 0;
+  font-size: 20.5pt;
+  margin: 8px 0 10px 0;
   color: #111820;
-  line-height: 1.24;
+  line-height: 1.26;
 }
-.subtitle { font-size: 11pt; color: #4a5568; margin: 0 0 12px 0; line-height: 1.45; }
+.subtitle { font-size: 11pt; color: #4a5568; margin: 0 0 14px 0; line-height: 1.5; }
 .meta-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px 22px;
-  font-size: 9.4pt;
-  line-height: 1.5;
+  gap: 12px 24px;
+  font-size: 9.5pt;
+  line-height: 1.56;
   background: #f7f9fb;
   border: 1px solid #dfe6ed;
   border-radius: 6px;
-  padding: 12px 16px;
+  padding: 14px 18px;
 }
 h2 {
-  font-size: 14pt;
+  font-size: 14.2pt;
   color: #0b3c5d;
   border-bottom: 1px solid #d5dde5;
-  padding-bottom: 5px;
-  margin: 28px 0 12px 0;
+  padding-bottom: 6px;
+  margin: 36px 0 16px 0;
   break-after: avoid;
 }
 h3 {
-  font-size: 11.4pt;
+  font-size: 11.6pt;
   color: #1d3557;
-  margin: 20px 0 8px 0;
+  margin: 26px 0 11px 0;
   break-after: avoid;
 }
-p { margin: 9px 0 12px 0; text-align: justify; }
-ul, ol { margin: 9px 0 13px 0; padding-left: 22px; }
-li { margin: 5px 0; line-height: 1.62; }
+p { margin: 12px 0 16px 0; text-align: justify; }
+ul, ol { margin: 12px 0 18px 0; padding-left: 24px; }
+li { margin: 8px 0; line-height: 1.74; }
 code {
   font-family: Consolas, "Courier New", monospace;
   font-size: 8.8pt;
@@ -80,10 +80,10 @@ td:first-child, td:first-child code { white-space: nowrap; }
   font-family: "Cambria Math", "Times New Roman", Georgia, serif;
   background: #f8fafc;
   border-left: 3px solid #0072B2;
-  padding: 11px 16px;
-  margin: 15px 0;
-  font-size: 10pt;
-  line-height: 1.82;
+  padding: 15px 18px;
+  margin: 20px 0;
+  font-size: 10.2pt;
+  line-height: 2.05;
   break-inside: avoid;
 }
 .callout {
@@ -91,26 +91,26 @@ td:first-child, td:first-child code { white-space: nowrap; }
   border: 1px solid #d9e2ec;
   border-left: 4px solid #009E73;
   border-radius: 4px;
-  padding: 11px 16px;
-  margin: 15px 0;
-  font-size: 9.6pt;
-  line-height: 1.62;
+  padding: 15px 18px;
+  margin: 20px 0;
+  font-size: 9.7pt;
+  line-height: 1.74;
   break-inside: avoid;
 }
 .callout.warn { border-left-color: #D55E00; background: #fffaf5; }
-.callout b.tag { display: block; font-size: 8.6pt; text-transform: uppercase; letter-spacing: 0.05em; color: #007a5a; margin-bottom: 5px; }
+.callout b.tag { display: block; font-size: 8.8pt; text-transform: uppercase; letter-spacing: 0.05em; color: #007a5a; margin-bottom: 7px; }
 .callout.warn b.tag { color: #b54d00; }
 table {
   width: 100%;
   border-collapse: collapse;
-  margin: 13px 0 17px 0;
+  margin: 18px 0 24px 0;
   font-size: 8.3pt;
 }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 th, td {
   border-bottom: 1px solid #dde3ea;
-  padding: 5.5px 6px;
+  padding: 7px 7px;
   text-align: left;
   vertical-align: top;
 }
@@ -125,7 +125,7 @@ td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .ok { color: #157347; font-weight: 700; }
 .fail { color: #b02a37; font-weight: 700; }
 figure {
-  margin: 16px 0 22px 0;
+  margin: 22px 0 28px 0;
   text-align: center;
   break-inside: avoid;
 }
@@ -134,32 +134,32 @@ figure img {
   height: auto;
   border: 1px solid #e5e9ef;
   border-radius: 4px;
-  padding: 4px;
+  padding: 5px;
   background: #fff;
 }
 figcaption {
-  font-size: 8.8pt;
+  font-size: 8.9pt;
   color: #4a5568;
-  margin-top: 7px;
-  line-height: 1.46;
+  margin-top: 10px;
+  line-height: 1.55;
   text-align: left;
 }
 .fsm-stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin: 14px 0 20px 0;
+  gap: 22px;
+  margin: 18px 0 26px 0;
 }
 .fsm-card {
   border: 1px solid #d9e2ec;
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: 12px 14px;
   text-align: center;
   background: #fff;
   break-inside: avoid;
 }
 .fsm-card img { width: 100%; height: auto; display: block; }
-.fsm-card .cap { font-size: 9pt; font-weight: 600; color: #1e293b; margin-top: 6px; }
+.fsm-card .cap { font-size: 9.2pt; font-weight: 600; color: #1e293b; margin-top: 8px; }
 .page-break { break-before: page; }
 </style>
 </head>
@@ -370,7 +370,7 @@ figcaption {
   <thead><tr><th>Team Member</th><th>Student ID</th><th>Primary Responsibilities &amp; Deliverables</th></tr></thead>
   <tbody>
     <tr><td><b>Osman Yahya Akıncı</b></td><td>150230106</td><td>C11/POSIX implementation (<code>sender.c</code>, <code>receiver.c</code>, <code>emulator.c</code>, <code>src/common/</code>), unit &amp; integration tests (<code>tests/</code>), run automation &amp; experiment execution (<code>scripts/</code>, <code>experiments/</code>, <code>runs/</code>), protocol &amp; log specifications (<code>docs/PROTOCOL.md</code>, <code>docs/LOGFORMAT.md</code>), FSM diagrams (<code>docs/fsm/</code>), interactive playground &amp; web overview (<code>helper/</code>, <code>docs/overview.html</code>, <code>docs/explainer.html</code>).</td></tr>
-    <tr><td><b>Süleyman Enis Otağ</b></td><td>150230023</td><td>Mathematical derivations &amp; theoretical verification script (<code>analysis/theory.py</code>), publication plotting pipeline (<code>analysis/plot_all.py</code> generating all 11 figures), quantitative analysis &amp; interpretation of Experiments 1–5 (including Exp 3 GBN prediction and default vs. pure RFC 6298 comparison), Technical Report authoring (<code>report/report.pdf</code>, <code>report/report.tex</code>), and submission documentation updates.</td></tr>
+    <tr><td><b>Süleyman Enis Otağ</b></td><td>150230023</td><td>Mathematical derivations &amp; theoretical verification script (<code>analysis/theory.py</code>), publication plotting &amp; FSM rendering pipeline (<code>analysis/plot_all.py</code>, <code>analysis/plot_fsm.py</code>), quantitative analysis &amp; interpretation of Experiments 1–5 (including Exp 3 GBN prediction and default vs. pure RFC 6298 comparison), Technical Report &amp; standalone Protocol Specification authoring (<code>report/report.pdf</code>, <code>report/report.tex</code>, <code>report/protocol_spec.pdf</code>, <code>report/protocol_spec.tex</code>), live demo guide (<code>docs/DEMO_GUIDE.md</code>), and submission updates.</td></tr>
     <tr><td><b>Joint (Both)</b></td><td>—</td><td>Core protocol design decisions (10 B binary header, <code>RETX</code> &amp; <code>START</code> justifications, RFC 6298 parameters, <code>--backoff-reset 1</code>, <code>idle_timeout = 150 s</code>), cross-validation of measured runs against theory, and live demo preparation.</td></tr>
   </tbody>
 </table>
@@ -379,7 +379,7 @@ figcaption {
 <p>In accordance with the course AI policy, two AI assistants were used during this project while the team retained full ownership of all architectural choices, derivations, verification, and final deliverables:</p>
 <ul>
   <li><b>Claude Code (Anthropic):</b> Used to implement the C11/POSIX source modules, unit/integration tests, bash experiment runners, and <code>metrics.py</code>/<code>aggregate.py</code> from the team's written specification; diagnose macOS <code>pselect()</code> timer coalescing (leading to <code>--spin-us</code>) and GBN Karn-backoff stalls; and draft <code>README.md</code>, <code>docs/PROTOCOL.md</code>, <code>docs/LOGFORMAT.md</code>, <code>docs/fsm/*.dot</code>, <code>helper/</code>, and <code>docs/overview.html</code>/<code>explainer.html</code>.</li>
-  <li><b>Google Antigravity (Gemini):</b> Used to implement the theoretical cross-check module (<code>analysis/theory.py</code>), build the <code>matplotlib</code> plotting pipeline (<code>analysis/plot_all.py</code>) and automated report generator (<code>report/build_report.py</code>), format the English Technical Report in both HTML/PDF and Overleaf-ready LaTeX, and update <code>README.md</code>/<code>AI_USAGE.md</code>.</li>
+  <li><b>Google Antigravity (Gemini):</b> Used to implement the theoretical cross-check module (<code>analysis/theory.py</code>), build the <code>matplotlib</code> plotting &amp; FSM rendering pipeline (<code>analysis/plot_all.py</code>, <code>analysis/plot_fsm.py</code>) and report generators (<code>report/build_report.py</code>, <code>report/build_protocol_spec.py</code>), format the English Technical Report and standalone Protocol Specification in both HTML/PDF and Overleaf-ready LaTeX, author <code>docs/DEMO_GUIDE.md</code>, and update <code>README.md</code>/<code>AI_USAGE.md</code>.</li>
 </ul>
 
 </body>

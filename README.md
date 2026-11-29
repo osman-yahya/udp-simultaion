@@ -65,8 +65,9 @@ Each experiment writes one CSV, `runs/expN/expN_summary.csv`, with one row per r
 
 ```sh
 python3 analysis/theory.py                  # compare measurements against theory
-python3 analysis/plot_all.py                # write 11 figures (PNG + PDF) to report/figures/
+python3 analysis/plot_all.py                # write 11 plots + 6 FSM diagrams to report/figures/
 python3 report/build_report.py              # regenerate report/report.html and report/report.tex
+python3 report/build_protocol_spec.py       # regenerate report/protocol_spec.html and protocol_spec.tex
 python3 scripts/build_overview.py           # refresh numbers in docs/overview.html
 ```
 
@@ -120,11 +121,11 @@ error) and 2 (transfer failed).
 | `scenarios/` | baseline, rule test and Experiment 5 scenario files |
 | `scripts/run_one.sh`, `scripts/run_all.sh`, `experiments/` | one run / all runs / each experiment |
 | `analysis/metrics.py`, `analysis/aggregate.py` | metrics per run, one CSV per experiment |
-| `analysis/theory.py`, `analysis/plot_all.py` | theoretical checks and figure generation (PNG + PDF) |
-| `report/` | technical report (`report.pdf`, Overleaf-ready `report.tex`, `figures/`) |
+| `analysis/theory.py`, `analysis/plot_all.py`, `analysis/plot_fsm.py` | theoretical checks, experiment plots, and clean FSM diagram rendering (PNG/PDF/SVG) |
+| `report/` | technical report (`report.pdf`, Overleaf-ready `report.tex`), protocol spec (`protocol_spec.pdf`, `protocol_spec.tex`), `figures/` |
 | `helper/` | scenario playground (`try.sh`, `compare.sh`, `timeline.py`, presets) |
 | `tests/` | unit tests and end-to-end tests |
-| `docs/` | overview, explainer, protocol spec, log format, state machines (`docs/fsm/`) |
+| `docs/` | overview, explainer, protocol spec, log format, `DEMO_GUIDE.md`, state machines (`docs/fsm/`) |
 | `runs/` | logs and results of every experiment run |
 | `data/testfile.bin` | the 262 144-byte test file (`scripts/gen_testfile.py` regenerates it) |
 

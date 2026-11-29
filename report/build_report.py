@@ -272,14 +272,14 @@ def build_html(D):
 <style>
 @page {{
   size: A4;
-  margin: 20mm 18mm 20mm 18mm;
+  margin: 22mm 20mm 22mm 20mm;
   @bottom-right {{ content: "Page " counter(page) " of " counter(pages); font: 9pt sans-serif; color: #666; }}
 }}
 * {{ box-sizing: border-box; }}
 body {{
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-  font-size: 10.4pt;
-  line-height: 1.66;
+  font-size: 10.6pt;
+  line-height: 1.78;
   color: #1c242b;
   margin: 0;
   padding: 0;
@@ -287,8 +287,8 @@ body {{
 }}
 .cover {{
   border-bottom: 2px solid #0072B2;
-  padding-bottom: 16px;
-  margin-bottom: 22px;
+  padding-bottom: 20px;
+  margin-bottom: 28px;
 }}
 .kicker {{
   font-size: 9pt;
@@ -298,40 +298,40 @@ body {{
   color: #0072B2;
 }}
 h1 {{
-  font-size: 20pt;
-  margin: 6px 0 8px 0;
+  font-size: 20.5pt;
+  margin: 8px 0 10px 0;
   color: #111820;
-  line-height: 1.24;
+  line-height: 1.26;
 }}
-.subtitle {{ font-size: 11pt; color: #4a5568; margin: 0 0 12px 0; line-height: 1.45; }}
+.subtitle {{ font-size: 11pt; color: #4a5568; margin: 0 0 14px 0; line-height: 1.5; }}
 .meta-grid {{
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px 22px;
-  font-size: 9.4pt;
-  line-height: 1.5;
+  gap: 12px 24px;
+  font-size: 9.5pt;
+  line-height: 1.56;
   background: #f7f9fb;
   border: 1px solid #dfe6ed;
   border-radius: 6px;
-  padding: 12px 16px;
+  padding: 14px 18px;
 }}
 h2 {{
-  font-size: 14pt;
+  font-size: 14.2pt;
   color: #0b3c5d;
   border-bottom: 1px solid #d5dde5;
-  padding-bottom: 5px;
-  margin: 28px 0 12px 0;
+  padding-bottom: 6px;
+  margin: 36px 0 16px 0;
   break-after: avoid;
 }}
 h3 {{
-  font-size: 11.4pt;
+  font-size: 11.6pt;
   color: #1d3557;
-  margin: 20px 0 8px 0;
+  margin: 26px 0 11px 0;
   break-after: avoid;
 }}
-p {{ margin: 9px 0 12px 0; text-align: justify; }}
-ul, ol {{ margin: 9px 0 13px 0; padding-left: 22px; }}
-li {{ margin: 5px 0; line-height: 1.62; }}
+p {{ margin: 12px 0 16px 0; text-align: justify; }}
+ul, ol {{ margin: 12px 0 18px 0; padding-left: 24px; }}
+li {{ margin: 8px 0; line-height: 1.74; }}
 code {{
   font-family: Consolas, "Courier New", monospace;
   font-size: 8.8pt;
@@ -346,10 +346,10 @@ td:first-child, td:first-child code {{ white-space: nowrap; }}
   font-family: "Cambria Math", "Times New Roman", Georgia, serif;
   background: #f8fafc;
   border-left: 3px solid #0072B2;
-  padding: 11px 16px;
-  margin: 15px 0;
-  font-size: 10pt;
-  line-height: 1.82;
+  padding: 15px 18px;
+  margin: 20px 0;
+  font-size: 10.2pt;
+  line-height: 2.05;
   break-inside: avoid;
 }}
 .callout {{
@@ -357,26 +357,26 @@ td:first-child, td:first-child code {{ white-space: nowrap; }}
   border: 1px solid #d9e2ec;
   border-left: 4px solid #009E73;
   border-radius: 4px;
-  padding: 11px 16px;
-  margin: 15px 0;
-  font-size: 9.6pt;
-  line-height: 1.62;
+  padding: 15px 18px;
+  margin: 20px 0;
+  font-size: 9.7pt;
+  line-height: 1.74;
   break-inside: avoid;
 }}
 .callout.warn {{ border-left-color: #D55E00; background: #fffaf5; }}
-.callout b.tag {{ display: block; font-size: 8.6pt; text-transform: uppercase; letter-spacing: 0.05em; color: #007a5a; margin-bottom: 5px; }}
+.callout b.tag {{ display: block; font-size: 8.8pt; text-transform: uppercase; letter-spacing: 0.05em; color: #007a5a; margin-bottom: 7px; }}
 .callout.warn b.tag {{ color: #b54d00; }}
 table {{
   width: 100%;
   border-collapse: collapse;
-  margin: 13px 0 17px 0;
+  margin: 18px 0 24px 0;
   font-size: 8.3pt;
 }}
 thead {{ display: table-header-group; }}
 tr {{ break-inside: avoid; }}
 th, td {{
   border-bottom: 1px solid #dde3ea;
-  padding: 5.5px 6px;
+  padding: 7px 7px;
   text-align: left;
   vertical-align: top;
 }}
@@ -391,7 +391,7 @@ td.r, th.r {{ text-align: right; font-variant-numeric: tabular-nums; white-space
 .ok {{ color: #157347; font-weight: 700; }}
 .fail {{ color: #b02a37; font-weight: 700; }}
 figure {{
-  margin: 16px 0 22px 0;
+  margin: 22px 0 28px 0;
   text-align: center;
   break-inside: avoid;
 }}
@@ -400,32 +400,32 @@ figure img {{
   height: auto;
   border: 1px solid #e5e9ef;
   border-radius: 4px;
-  padding: 4px;
+  padding: 5px;
   background: #fff;
 }}
 figcaption {{
-  font-size: 8.8pt;
+  font-size: 8.9pt;
   color: #4a5568;
-  margin-top: 7px;
-  line-height: 1.46;
+  margin-top: 10px;
+  line-height: 1.55;
   text-align: left;
 }}
 .fsm-stack {{
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin: 14px 0 20px 0;
+  gap: 22px;
+  margin: 18px 0 26px 0;
 }}
 .fsm-card {{
   border: 1px solid #d9e2ec;
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: 12px 14px;
   text-align: center;
   background: #fff;
   break-inside: avoid;
 }}
 .fsm-card img {{ width: 100%; height: auto; display: block; }}
-.fsm-card .cap {{ font-size: 9pt; font-weight: 600; color: #1e293b; margin-top: 6px; }}
+.fsm-card .cap {{ font-size: 9.2pt; font-weight: 600; color: #1e293b; margin-top: 8px; }}
 .page-break {{ break-before: page; }}
 </style>
 </head>
@@ -636,7 +636,7 @@ figcaption {{
   <thead><tr><th>Team Member</th><th>Student ID</th><th>Primary Responsibilities &amp; Deliverables</th></tr></thead>
   <tbody>
     <tr><td><b>Osman Yahya Akıncı</b></td><td>150230106</td><td>C11/POSIX implementation (<code>sender.c</code>, <code>receiver.c</code>, <code>emulator.c</code>, <code>src/common/</code>), unit &amp; integration tests (<code>tests/</code>), run automation &amp; experiment execution (<code>scripts/</code>, <code>experiments/</code>, <code>runs/</code>), protocol &amp; log specifications (<code>docs/PROTOCOL.md</code>, <code>docs/LOGFORMAT.md</code>), FSM diagrams (<code>docs/fsm/</code>), interactive playground &amp; web overview (<code>helper/</code>, <code>docs/overview.html</code>, <code>docs/explainer.html</code>).</td></tr>
-    <tr><td><b>Süleyman Enis Otağ</b></td><td>150230023</td><td>Mathematical derivations &amp; theoretical verification script (<code>analysis/theory.py</code>), publication plotting pipeline (<code>analysis/plot_all.py</code> generating all 11 figures), quantitative analysis &amp; interpretation of Experiments 1–5 (including Exp 3 GBN prediction and default vs. pure RFC 6298 comparison), Technical Report authoring (<code>report/report.pdf</code>, <code>report/report.tex</code>), and submission documentation updates.</td></tr>
+    <tr><td><b>Süleyman Enis Otağ</b></td><td>150230023</td><td>Mathematical derivations &amp; theoretical verification script (<code>analysis/theory.py</code>), publication plotting &amp; FSM rendering pipeline (<code>analysis/plot_all.py</code>, <code>analysis/plot_fsm.py</code>), quantitative analysis &amp; interpretation of Experiments 1–5 (including Exp 3 GBN prediction and default vs. pure RFC 6298 comparison), Technical Report &amp; standalone Protocol Specification authoring (<code>report/report.pdf</code>, <code>report/report.tex</code>, <code>report/protocol_spec.pdf</code>, <code>report/protocol_spec.tex</code>), live demo guide (<code>docs/DEMO_GUIDE.md</code>), and submission updates.</td></tr>
     <tr><td><b>Joint (Both)</b></td><td>—</td><td>Core protocol design decisions (10 B binary header, <code>RETX</code> &amp; <code>START</code> justifications, RFC 6298 parameters, <code>--backoff-reset 1</code>, <code>idle_timeout = 150 s</code>), cross-validation of measured runs against theory, and live demo preparation.</td></tr>
   </tbody>
 </table>
@@ -645,7 +645,7 @@ figcaption {{
 <p>In accordance with the course AI policy, two AI assistants were used during this project while the team retained full ownership of all architectural choices, derivations, verification, and final deliverables:</p>
 <ul>
   <li><b>Claude Code (Anthropic):</b> Used to implement the C11/POSIX source modules, unit/integration tests, bash experiment runners, and <code>metrics.py</code>/<code>aggregate.py</code> from the team's written specification; diagnose macOS <code>pselect()</code> timer coalescing (leading to <code>--spin-us</code>) and GBN Karn-backoff stalls; and draft <code>README.md</code>, <code>docs/PROTOCOL.md</code>, <code>docs/LOGFORMAT.md</code>, <code>docs/fsm/*.dot</code>, <code>helper/</code>, and <code>docs/overview.html</code>/<code>explainer.html</code>.</li>
-  <li><b>Google Antigravity (Gemini):</b> Used to implement the theoretical cross-check module (<code>analysis/theory.py</code>), build the <code>matplotlib</code> plotting pipeline (<code>analysis/plot_all.py</code>) and automated report generator (<code>report/build_report.py</code>), format the English Technical Report in both HTML/PDF and Overleaf-ready LaTeX, and update <code>README.md</code>/<code>AI_USAGE.md</code>.</li>
+  <li><b>Google Antigravity (Gemini):</b> Used to implement the theoretical cross-check module (<code>analysis/theory.py</code>), build the <code>matplotlib</code> plotting &amp; FSM rendering pipeline (<code>analysis/plot_all.py</code>, <code>analysis/plot_fsm.py</code>) and report generators (<code>report/build_report.py</code>, <code>report/build_protocol_spec.py</code>), format the English Technical Report and standalone Protocol Specification in both HTML/PDF and Overleaf-ready LaTeX, author <code>docs/DEMO_GUIDE.md</code>, and update <code>README.md</code>/<code>AI_USAGE.md</code>.</li>
 </ul>
 
 </body>
@@ -769,7 +769,7 @@ def build_tex(D):
     tex_tpl = r"""\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[margin=22mm]{geometry}
+\usepackage[margin=25mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -789,26 +789,27 @@ def build_tex(D):
 \usepackage[hidelinks]{hyperref}
 
 \urlstyle{tt}
-\setstretch{1.20}
-\setlength{\parskip}{8pt plus 2pt minus 1pt}
+\setstretch{1.32}
+\setlength{\parskip}{11pt plus 2pt minus 1pt}
 \setlength{\parindent}{0pt}
-\setlength{\emergencystretch}{3em}
+\sloppy
+\setlength{\emergencystretch}{4em}
 
-\titlespacing*{\section}{0pt}{20pt plus 4pt minus 2pt}{9pt plus 2pt}
-\titlespacing*{\subsection}{0pt}{15pt plus 3pt minus 2pt}{7pt plus 2pt}
-\setlist{itemsep=6pt, parsep=2pt, topsep=8pt, leftmargin=1.8em}
+\titlespacing*{\section}{0pt}{26pt plus 5pt minus 2pt}{12pt plus 3pt}
+\titlespacing*{\subsection}{0pt}{20pt plus 4pt minus 2pt}{9pt plus 2pt}
+\setlist{itemsep=8pt, parsep=3pt, topsep=11pt, leftmargin=1.8em}
 
-\renewcommand{\arraystretch}{1.30}
-\setlength{\intextsep}{16pt plus 3pt minus 3pt}
-\setlength{\textfloatsep}{16pt plus 3pt minus 3pt}
-\captionsetup{skip=8pt, font=small}
+\renewcommand{\arraystretch}{1.40}
+\setlength{\intextsep}{22pt plus 4pt minus 4pt}
+\setlength{\textfloatsep}{22pt plus 4pt minus 4pt}
+\captionsetup{skip=10pt, font=small}
 
 \AtBeginDocument{%
-  \setlength{\abovedisplayskip}{13pt plus 3pt minus 2pt}%
-  \setlength{\belowdisplayskip}{13pt plus 3pt minus 2pt}%
-  \setlength{\abovedisplayshortskip}{9pt plus 2pt minus 2pt}%
-  \setlength{\belowdisplayshortskip}{9pt plus 2pt minus 2pt}%
-  \setlength{\jot}{7pt}%
+  \setlength{\abovedisplayskip}{18pt plus 4pt minus 2pt}%
+  \setlength{\belowdisplayskip}{18pt plus 4pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{14pt plus 3pt minus 2pt}%
+  \setlength{\belowdisplayshortskip}{14pt plus 3pt minus 2pt}%
+  \setlength{\jot}{10pt}%
 }
 
 \definecolor{ituBlue}{HTML}{0072B2}
@@ -829,7 +830,7 @@ User Datagram Protocol (UDP) provides an unreliable, connectionless datagram ser
 
 The system consists of three independent single-threaded processes communicating strictly via UDP datagrams: \texttt{sender}, \texttt{emulator}, and \texttt{receiver}. Every datagram crosses the impairment emulator, which exposes socket A (default port 6000) to the sender and socket B (default port 6001) to the receiver (default port 7000). The receiver replies solely to socket B and never learns the sender's address.
 
-Within the full-duplex emulator, forward (\texttt{fwd}: sender $\rightarrow$ receiver) and reverse (\texttt{rev}: receiver $\rightarrow$ sender) directions maintain independent FIFO link queues (rate $R$, capacity 128 packets), propagation delays, non-reordering jitter, and delivery min-heaps ordered by computed deadlines. Each arriving datagram passes seven ordered stages: (1) per-packet scenario rules, (2) probabilistic \texttt{DATA}/\texttt{ACK} loss, (3) single-bit corruption (after inspecting header type/seq for logging), (4) duplication, (5) reordering hold (bounded by \nolinkurl{reorder_hold_max_ms} $= 100\text{ ms}$), (6) FIFO serialization ($\text{tx\_start} = \max(\text{arrival}, \text{last\_tx\_end})$, $\text{tx\_end} = \text{tx\_start} + L\cdot 8/R$), and (7) propagation delay plus jitter constrained by $\text{deliver\_at} = \max(\text{deliver\_at}, \text{last\_deliver\_at})$. Randomness uses a custom counter-based \texttt{splitmix64(seed $\oplus$ (d << 56) $\oplus$ i)} PRNG drawing six fixed decisions per packet index $i$, ensuring identical scenarios and seeds reproduce identical runs even under slight timing shifts.
+Within the full-duplex emulator, forward (\texttt{fwd}: sender $\rightarrow$ receiver) and reverse (\texttt{rev}: receiver $\rightarrow$ sender) directions maintain independent FIFO link queues (rate $R$, capacity 128 packets), propagation delays, non-reordering jitter, and delivery min-heaps ordered by computed deadlines. Each arriving datagram passes seven ordered stages: (1) per-packet scenario rules, (2) probabilistic \texttt{DATA}/\texttt{ACK} loss, (3) single-bit corruption (after inspecting header type/seq for logging), (4) duplication, (5) reordering hold (bounded by \nolinkurl{reorder_hold_max_ms} $= 100\text{ ms}$), (6) FIFO serialization ($\text{tx\_start} = \max(\text{arrival}, \text{last\_tx\_end})$, $\text{tx\_end} = \text{tx\_start} + L\cdot 8/R$), and (7) propagation delay plus jitter constrained by $\text{deliver\_at} = \max(\text{deliver\_at}, \text{last\_deliver\_at})$. Randomness uses a custom counter-based \nolinkurl{splitmix64}$(\text{seed} \oplus (d \ll 56) \oplus i)$ PRNG drawing six fixed decisions per packet index $i$, ensuring identical scenarios and seeds reproduce identical runs even under slight timing shifts.
 
 \section{Protocol Specification \& State Machines}
 \subsection{Binary Packet Format \& Field Justifications}
@@ -861,16 +862,16 @@ Both endpoints maintain absolute \nolinkurl{uint32_t} counters internally and re
 
 Retransmission timeouts follow RFC 6298 with $\alpha = 1/8$, $\beta = 1/4$, $K = 4$, $G = 1\,\mu\text{s}$ (\nolinkurl{CLOCK_MONOTONIC}), $\text{rto\_init} = 1000\text{ ms}$, $\text{rto\_max} = 60{,}000\text{ ms}$, and Karn's rule (retransmissions and the handshake yield no RTT samples):
 \begin{align}
-\text{RTTVAR} &\leftarrow (1-\beta)\text{RTTVAR} + \beta|\text{SRTT} - R|, \qquad
-\text{SRTT} \leftarrow (1-\alpha)\text{SRTT} + \alpha R, \\
-\text{RTO} &= \text{clamp}\!\left(\text{SRTT} + \max(G, 4\,\text{RTTVAR}),\; \text{rto\_min},\; \text{rto\_max}\right), \qquad
-\text{RTO} \leftarrow \min(2\,\text{RTO},\; \text{rto\_max}).
+\text{RTTVAR} &\leftarrow (1-\beta)\,\text{RTTVAR} + \beta\,|\text{SRTT} - R|, \\
+\text{SRTT} &\leftarrow (1-\alpha)\,\text{SRTT} + \alpha\,R, \\
+\text{RTO} &= \text{clamp}\!\left(\text{SRTT} + \max(G,\, 4\,\text{RTTVAR}),\; \text{rto\_min},\; \text{rto\_max}\right), \\
+\text{RTO}_{\text{backoff}} &\leftarrow \min\!\left(2\,\text{RTO},\; \text{rto\_max}\right).
 \end{align}
 
 \textbf{Design Justifications (Deviations \& Tuning):}
 \begin{enumerate}
   \item \textbf{\nolinkurl{rto_min} $= 200\text{ ms}$ (vs.\ RFC 6298's 1 s):} At our baseline $\text{RTT}_0 \approx 48.35\text{ ms}$, a 1 s floor would dominate every timeout and obscure RTT tracking in Experiment 3; 200 ms matches Linux TCP (\nolinkurl{TCP_RTO_MIN}).
-  \item \textbf{Backoff reset on progress (\texttt{-{}-backoff-reset 1}, default):} Under pure RFC 6298 + Karn (\texttt{-{}-backoff-reset 0}), a GBN timeout turns every in-flight packet into a retransmission; under 10\% loss GBN can go many round trips without a valid RTT sample, inflating RTO to 60 s (308.15 s completion vs.\ 8.95 s). Cancelling backoff whenever an ACK advances \texttt{base} leaves Karn's RTT sampling unchanged while preventing artificial timer stalls. Both timer sets are compared in Sections 5, 7, and 8.
+  \item \textbf{Backoff reset on progress (\texttt{-{}-backoff-reset 1}, default):} Under pure RFC 6298 + Karn (\texttt{-{}-backoff-reset 0}), a GBN timeout turns every in-flight packet into a retransmission; under 10\% loss GBN can go many round trips without a valid RTT sample, inflating RTO to 60 s (308.15 s completion vs.\ 8.95 s). Cancelling backoff whenever an ACK advances \texttt{base} leaves Karn's RTT sampling unchanged while preventing artificial timer stalls. Both timer sets are compared in Experiments 2, 4, and 5.
   \item \textbf{Receiver \nolinkurl{idle_timeout} $= 150\text{ s}$ ($> \text{rto\_max}$):} Prevents the receiver from giving up on a sender that has validly backed off to 60 s (observed in Exp 5 GBN $k=4, W=1$).
   \item \textbf{SR single-base backoff:} When a burst of $W$ SR timers expires together, RTO doubles only when the expiring packet is \texttt{base}, preventing $2^W$ explosion.
 \end{enumerate}
@@ -880,21 +881,21 @@ Each protocol's sender and receiver state machines are shown full-width below (F
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sw.pdf}\caption{Sender -- Stop-and-Wait ($W=1$)}\end{subfigure}\\[10pt]
+  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sw.pdf}\caption{Sender -- Stop-and-Wait ($W=1$)}\end{subfigure}\\[12pt]
   \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/receiver_sw.pdf}\caption{Receiver -- Stop-and-Wait ($W=1$)}\end{subfigure}
   \caption{Stop-and-Wait finite state machines for sender and receiver.}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_gbn.pdf}\caption{Sender -- Go-Back-N}\end{subfigure}\\[10pt]
+  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_gbn.pdf}\caption{Sender -- Go-Back-N}\end{subfigure}\\[12pt]
   \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/receiver_gbn.pdf}\caption{Receiver -- Go-Back-N}\end{subfigure}
   \caption{Go-Back-N finite state machines for sender and receiver.}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sr.pdf}\caption{Sender -- Selective Repeat}\end{subfigure}\\[10pt]
+  \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/sender_sr.pdf}\caption{Sender -- Selective Repeat}\end{subfigure}\\[12pt]
   \begin{subfigure}[b]{\textwidth}\centering\includegraphics[width=0.98\textwidth]{figures/fsm/receiver_sr.pdf}\caption{Receiver -- Selective Repeat}\end{subfigure}
   \caption{Selective Repeat finite state machines for sender and receiver.}
 \end{figure}
@@ -905,7 +906,7 @@ All experiments start from the baseline configuration using a fixed deterministi
   \item \textbf{Completion time ($T$):} $t(\text{first sender ACK\_RECV with base == total}) - t(\text{first sender SEND})$, excluding handshake.
   \item \textbf{Goodput:} $\text{file\_bytes} \times 8 / T$ (bit/s, $\text{file\_bytes} = 262{,}144$).
   \item \textbf{Retransmission overhead:} $\sum \text{bytes}(\texttt{RETX}) / \sum \text{bytes}(\texttt{SEND} + \texttt{RETX})$ for \texttt{DATA} datagrams.
-  \item \textbf{Link utilization ($U$):} $\sum (\text{tx\_end} - \text{tx\_start}) / T$ over emulator \texttt{SCHED} lines with \texttt{dir=fwd, type=DATA, retx=0, copy=0}.
+  \item \textbf{Link utilization ($U$):} $\sum (\text{tx\_end} - \text{tx\_start}) / T$ over emulator \texttt{SCHED} lines matching \nolinkurl{dir=fwd}, \nolinkurl{type=DATA}, \nolinkurl{retx=0}, \nolinkurl{copy=0}.
   \item \textbf{Integrity:} Boolean equality $\text{SHA-256}(\text{original}) = \text{SHA-256}(\text{received})$.
   \item \textbf{RTT / RTO \& Diagnostics:} Per-sample \nolinkurl{rtt.csv} series plus \nolinkurl{retx_already_received} and \nolinkurl{retx_prev_copy_intact}.
 \end{itemize}
@@ -916,10 +917,11 @@ Zero impairments across SW ($W=1$), GBN, and SR for $W \in \{1,2,4,8,16,32\}$. W
 \begin{align}
 T_{\text{DATA}} &= \frac{1034 \times 8}{10^6} = 8.272\text{ ms}, \qquad
 T_{\text{ACK}} = \frac{10 \times 8}{10^6} = 0.080\text{ ms}, \\
-\text{RTT}_0 &= T_{\text{DATA}} + 2d + T_{\text{ACK}} = 48.352\text{ ms}, \qquad
-W^* = \left\lceil \frac{\text{RTT}_0}{T_{\text{DATA}}} \right\rceil = \left\lceil \frac{48.352}{8.272} \right\rceil = 6\text{ packets}, \\
+\text{RTT}_0 &= T_{\text{DATA}} + 2d + T_{\text{ACK}} = 48.352\text{ ms}, \\
+W^* &= \left\lceil \frac{\text{RTT}_0}{T_{\text{DATA}}} \right\rceil = \left\lceil \frac{48.352}{8.272} \right\rceil = 6\text{ packets}, \\
 \text{RTT}(W) &\approx \max\!\left(\text{RTT}_0,\; W \cdot T_{\text{DATA}}\right), \\
-T(W) &= \begin{cases} (\lceil N/W \rceil - 1)\,\text{RTT}_0 + (N_{\text{last}} - 1)\,T_{\text{DATA}} + \text{RTT}_0, & W \cdot T_{\text{DATA}} < \text{RTT}_0 \text{ (window-limited)}, \\[4pt] (N - 1)\,T_{\text{DATA}} + \text{RTT}_0 = 2.1577\text{ s}, & W \ge W^* \text{ (link-limited, } U_{\max}=98.14\%\text{)}. \end{cases}
+T(W) &= \begin{cases} (\lceil N/W \rceil - 1)\,\text{RTT}_0 + (N_{\text{last}} - 1)\,T_{\text{DATA}} + \text{RTT}_0, & W < W^*, \\[6pt] (N - 1)\,T_{\text{DATA}} + \text{RTT}_0 = 2.1577\text{ s}, & W \ge W^*, \end{cases} \\
+U_{\max} &= \frac{N \cdot T_{\text{DATA}}}{T(W^*)} = \frac{256 \times 8.272}{2157.71} = 98.14\%.
 \end{align}
 
 \subsection{Raw Data \& Theory Comparison}
@@ -947,8 +949,8 @@ All timeout-free runs match theory within $+0.01\%$ to $+0.67\%$ (the small exce
 Data loss $p \in \{0, 0.05, 0.10\}$ at baseline (SW $W=1$, GBN $W=16$, SR $W=16$, $\text{seed}=1$). With geometric transmissions per packet (mean $1/(1-p)$), expected losses are $E[\text{losses}] = Np/(1-p)$ (13.47 at 5\%, 28.44 at 10\%):
 \begin{align}
 T_{\text{SW}} &\approx N\,\text{RTT}_0 + \sum_{\text{timeouts}} \text{RTO}_i, \\
-\text{Overhead}_{\text{SR}} &= p, \qquad
-\text{Overhead}_{\text{GBN}} \approx \frac{Wp}{1 - p + Wp}.
+\text{Overhead}_{\text{SR}} &= p, \\
+\text{Overhead}_{\text{GBN}} &\approx \frac{Wp}{1 - p + Wp}.
 \end{align}
 
 \subsection{Raw Data \& Pure RFC 6298 Comparison}
@@ -1043,8 +1045,8 @@ Given window $[b, b+W)$ modulo $M = 2^k$, suppose the receiver accepts all $W$ p
 Each scenario drops one consecutive block of ACKs starting at index 100 (\texttt{idx=100-104}, \texttt{100-107}, \texttt{100-108}, \texttt{100-115}) across all $W \in [1, W_{\text{fail}}]$ plus a deterministic repeat (\texttt{rep2}).
 
 \subsection{Complete Raw Data (All 42 Runs)}
-\begin{scriptsize}\setlength{\tabcolsep}{2.6pt}
-\begin{longtable}{@{}llrrrrrrllp{2.35cm}@{}}
+\begin{scriptsize}\setlength{\tabcolsep}{2.2pt}
+\begin{longtable}{@{}llrrrrrrllp{2.2cm}@{}}
 \toprule
 Run & ARQ & $k$ & $W$ & $T$ (s) & $U$ & Retx & TO & Integrity & Received SHA-256 & Notes \\
 \midrule
@@ -1077,7 +1079,7 @@ Every window up to $2^{k-1}$ (SR) and $2^k-1$ (GBN) preserves file integrity; $W
 Team Member & ID & Responsibilities \\
 \midrule
 Osman Yahya Ak{\i}nc{\i} & 150230106 & C11/POSIX implementation (\texttt{sender}, \texttt{receiver}, \texttt{emulator}, \nolinkurl{src/common/}), unit \& integration tests, run automation \& experiment execution (\texttt{scripts/}, \texttt{experiments/}, \texttt{runs/}), \nolinkurl{PROTOCOL.md}, \nolinkurl{LOGFORMAT.md}, FSM \texttt{.dot}/\texttt{.svg}, \texttt{helper/}, \nolinkurl{overview.html}, \nolinkurl{explainer.html}. \\
-S\"uleyman Enis Ota\u{g} & 150230023 & Mathematical derivations \& theory verification (\nolinkurl{analysis/theory.py}), plotting pipeline (\nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}), quantitative analysis \& interpretation of Experiments 1--5 (incl.\ Exp 3 GBN prediction and RFC comparison), Technical Report authoring (\nolinkurl{report/report.pdf}, \nolinkurl{report/report.tex}), README/submission updates. \\
+S\"uleyman Enis Ota\u{g} & 150230023 & Mathematical derivations \& theory verification (\nolinkurl{analysis/theory.py}), plotting \& FSM rendering pipeline (\nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}), quantitative analysis \& interpretation of Experiments 1--5 (incl.\ Exp 3 GBN prediction and RFC comparison), Technical Report \& Protocol Specification authoring (\nolinkurl{report/report.pdf}, \nolinkurl{report/report.tex}, \nolinkurl{report/protocol_spec.pdf}, \nolinkurl{report/protocol_spec.tex}), live demo guide (\nolinkurl{docs/DEMO_GUIDE.md}), and README/submission updates. \\
 Joint (Both) & --- & Core design decisions (packet format, \texttt{RETX}/\texttt{START}, RFC 6298 defaults, \texttt{-{}-backoff-reset 1}, \nolinkurl{idle_timeout} $= 150\text{ s}$), theory cross-validation, and live demo preparation. \\
 \bottomrule
 \end{tabularx}
@@ -1087,7 +1089,7 @@ Joint (Both) & --- & Core design decisions (packet format, \texttt{RETX}/\texttt
 Two AI tools were used transparently while the team maintained full responsibility for correctness, reproducibility, and originality:
 \begin{itemize}
   \item \textbf{Claude Code (Anthropic):} Implemented the C11/POSIX codebase, unit/integration tests, experiment runner scripts, and \nolinkurl{metrics.py}/\nolinkurl{aggregate.py} from the team's specification; diagnosed macOS timer coalescing (\texttt{-{}-spin-us}) and GBN Karn-backoff stalls; drafted \nolinkurl{README.md}, \nolinkurl{PROTOCOL.md}, \nolinkurl{LOGFORMAT.md}, FSM sources, \texttt{helper/}, and HTML overview/explainer pages.
-  \item \textbf{Google Antigravity (Gemini):} Built \nolinkurl{analysis/theory.py}, \nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}, and \nolinkurl{report/build_report.py}; formatted the English Technical Report in HTML/PDF and Overleaf-ready LaTeX; and updated \nolinkurl{README.md} and \nolinkurl{AI_USAGE.md}.
+  \item \textbf{Google Antigravity (Gemini):} Built \nolinkurl{analysis/theory.py}, \nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}, \nolinkurl{report/build_report.py}, and \nolinkurl{report/build_protocol_spec.py}; formatted the Technical Report and standalone Protocol Specification in HTML/PDF and Overleaf-ready LaTeX; authored \nolinkurl{docs/DEMO_GUIDE.md}; and updated \nolinkurl{README.md} and \nolinkurl{AI_USAGE.md}.
 \end{itemize}
 
 \end{document}
