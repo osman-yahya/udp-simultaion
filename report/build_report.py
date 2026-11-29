@@ -1079,7 +1079,7 @@ Every window up to $2^{k-1}$ (SR) and $2^k-1$ (GBN) preserves file integrity; $W
 Team Member & ID & Responsibilities \\
 \midrule
 Osman Yahya Ak{\i}nc{\i} & 150230106 & C11/POSIX implementation (\texttt{sender}, \texttt{receiver}, \texttt{emulator}, \nolinkurl{src/common/}), unit \& integration tests, run automation \& experiment execution (\texttt{scripts/}, \texttt{experiments/}, \texttt{runs/}), \nolinkurl{PROTOCOL.md}, \nolinkurl{LOGFORMAT.md}, FSM \texttt{.dot}/\texttt{.svg}, \texttt{helper/}, \nolinkurl{overview.html}, \nolinkurl{explainer.html}. \\
-S\"uleyman Enis Ota\u{g} & 150230023 & Mathematical derivations \& theory verification (\nolinkurl{analysis/theory.py}), plotting \& FSM rendering pipeline (\nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}), quantitative analysis \& interpretation of Experiments 1--5 (incl.\ Exp 3 GBN prediction and RFC comparison), Technical Report \& Protocol Specification authoring (\nolinkurl{report/report.pdf}, \nolinkurl{report/report.tex}, \nolinkurl{report/protocol_spec.pdf}, \nolinkurl{report/protocol_spec.tex}), live demo guide (\nolinkurl{docs/DEMO_GUIDE.md}), and README/submission updates. \\
+S\"uleyman Enis Ota\u{g} & 150230023 & Mathematical derivations \& theory verification (\nolinkurl{analysis/theory.py}), plotting \& FSM rendering pipeline (\nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}), quantitative analysis \& interpretation of Experiments 1--5 (incl.\ Exp 3 GBN prediction and RFC comparison), Overleaf-ready LaTeX Technical Report \& Protocol Specification (\nolinkurl{report/report.tex}, \nolinkurl{report/protocol_spec.tex}), live demo guide (\nolinkurl{docs/DEMO_GUIDE.md}), and README/submission updates. \\
 Joint (Both) & --- & Core design decisions (packet format, \texttt{RETX}/\texttt{START}, RFC 6298 defaults, \texttt{-{}-backoff-reset 1}, \nolinkurl{idle_timeout} $= 150\text{ s}$), theory cross-validation, and live demo preparation. \\
 \bottomrule
 \end{tabularx}
@@ -1089,7 +1089,7 @@ Joint (Both) & --- & Core design decisions (packet format, \texttt{RETX}/\texttt
 Two AI tools were used transparently while the team maintained full responsibility for correctness, reproducibility, and originality:
 \begin{itemize}
   \item \textbf{Claude Code (Anthropic):} Implemented the C11/POSIX codebase, unit/integration tests, experiment runner scripts, and \nolinkurl{metrics.py}/\nolinkurl{aggregate.py} from the team's specification; diagnosed macOS timer coalescing (\texttt{-{}-spin-us}) and GBN Karn-backoff stalls; drafted \nolinkurl{README.md}, \nolinkurl{PROTOCOL.md}, \nolinkurl{LOGFORMAT.md}, FSM sources, \texttt{helper/}, and HTML overview/explainer pages.
-  \item \textbf{Google Antigravity (Gemini):} Built \nolinkurl{analysis/theory.py}, \nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}, \nolinkurl{report/build_report.py}, and \nolinkurl{report/build_protocol_spec.py}; formatted the Technical Report and standalone Protocol Specification in HTML/PDF and Overleaf-ready LaTeX; authored \nolinkurl{docs/DEMO_GUIDE.md}; and updated \nolinkurl{README.md} and \nolinkurl{AI_USAGE.md}.
+  \item \textbf{Google Antigravity (Gemini):} Built \nolinkurl{analysis/theory.py}, \nolinkurl{analysis/plot_all.py}, \nolinkurl{analysis/plot_fsm.py}, \nolinkurl{report/build_report.py}, and \nolinkurl{report/build_protocol_spec.py}; formatted the Technical Report and standalone Protocol Specification in Overleaf-ready LaTeX; authored \nolinkurl{docs/DEMO_GUIDE.md}; and updated \nolinkurl{README.md} and \nolinkurl{AI_USAGE.md}.
 \end{itemize}
 
 \end{document}
@@ -1119,15 +1119,12 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     D = load_all_data(args.runs, args.alt)
 
-    html_path = os.path.join(args.out_dir, "report.html")
     tex_path = os.path.join(args.out_dir, "report.tex")
 
-    with open(html_path, "w", encoding="utf-8") as f:
-        f.write(build_html(D))
     with open(tex_path, "w", encoding="utf-8") as f:
         f.write(build_tex(D))
 
-    print(f"Wrote {html_path} and {tex_path}")
+    print(f"Wrote {tex_path}")
 
 
 if __name__ == "__main__":

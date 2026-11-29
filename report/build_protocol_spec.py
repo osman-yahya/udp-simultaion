@@ -627,15 +627,12 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
-    html_path = os.path.join(args.out_dir, "protocol_spec.html")
     tex_path = os.path.join(args.out_dir, "protocol_spec.tex")
 
-    with open(html_path, "w", encoding="utf-8") as f:
-        f.write(build_html())
     with open(tex_path, "w", encoding="utf-8") as f:
         f.write(build_tex())
 
-    print(f"Wrote {html_path} and {tex_path}")
+    print(f"Wrote {tex_path}")
 
 
 if __name__ == "__main__":

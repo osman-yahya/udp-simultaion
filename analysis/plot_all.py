@@ -90,12 +90,10 @@ def load_rtt_csv(path):
 
 def save_fig(fig, out_dir, name):
     os.makedirs(out_dir, exist_ok=True)
-    png_path = os.path.join(out_dir, f"{name}.png")
     pdf_path = os.path.join(out_dir, f"{name}.pdf")
-    fig.savefig(png_path, dpi=300, bbox_inches="tight", pad_inches=0.12)
     fig.savefig(pdf_path, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
-    print(f"  wrote {name}.png & {name}.pdf")
+    print(f"  wrote {name}.pdf")
 
 
 # ---------------------------------------------------------------------- Exp 1

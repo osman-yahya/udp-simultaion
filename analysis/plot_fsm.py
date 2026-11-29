@@ -231,10 +231,10 @@ def setup_canvas(width=118, height=48, figsize=(11.8, 4.8), subtitle_bar=""):
     return fig, ax
 
 
-def save_diagram(fig, out_dir, name):
-    """Export diagram to PNG (300 DPI), PDF, and SVG."""
+def save_diagram(fig, out_dir, name, formats=("pdf",)):
+    """Export diagram (vector PDF by default, or user-selected formats)."""
     os.makedirs(out_dir, exist_ok=True)
-    for ext in ("png", "pdf", "svg"):
+    for ext in formats:
         path = os.path.join(out_dir, f"{name}.{ext}")
         kwargs = {"bbox_inches": "tight", "pad_inches": 0.09, "facecolor": "white"}
         if ext == "png":
@@ -246,7 +246,7 @@ def save_diagram(fig, out_dir, name):
 # ---------------------------------------------------------------------------
 # 1. Sender - Stop-and-Wait
 # ---------------------------------------------------------------------------
-def build_sender_sw(out_dir):
+def build_sender_sw(out_dir, formats=("pdf",)):
     fig, ax = setup_canvas(118, 47, (11.8, 4.7), "Sender FSM — Stop-and-Wait (W = 1)")
 
     draw_init_dot(ax, 3.3, 21.0)
@@ -285,13 +285,13 @@ def build_sender_sw(out_dir):
         title="WAIT_ACK Self-Loop Transitions", arc_dx=3.2,
     )
 
-    save_diagram(fig, out_dir, "sender_sw")
+    save_diagram(fig, out_dir, "sender_sw", formats)
 
 
 # ---------------------------------------------------------------------------
 # 2. Receiver - Stop-and-Wait
 # ---------------------------------------------------------------------------
-def build_receiver_sw(out_dir):
+def build_receiver_sw(out_dir, formats=("pdf",)):
     fig, ax = setup_canvas(118, 51, (11.8, 5.1), "Receiver FSM — Stop-and-Wait (W = 1)")
 
     draw_init_dot(ax, 3.3, 21.5)
@@ -325,13 +325,13 @@ def build_receiver_sw(out_dir):
         title="LINGER Self-Loop", arc_dx=2.8, accent="#b45309",
     )
 
-    save_diagram(fig, out_dir, "receiver_sw")
+    save_diagram(fig, out_dir, "receiver_sw", formats)
 
 
 # ---------------------------------------------------------------------------
 # 3. Sender - Go-Back-N
 # ---------------------------------------------------------------------------
-def build_sender_gbn(out_dir):
+def build_sender_gbn(out_dir, formats=("pdf",)):
     fig, ax = setup_canvas(118, 49, (11.8, 4.9), "Sender FSM — Go-Back-N (Cumulative ACK, Single Base Timer)")
 
     draw_init_dot(ax, 3.3, 14.8)
@@ -356,13 +356,13 @@ def build_sender_gbn(out_dir):
         title="RUNNING Self-Loop Transitions", arc_dx=3.8,
     )
 
-    save_diagram(fig, out_dir, "sender_gbn")
+    save_diagram(fig, out_dir, "sender_gbn", formats)
 
 
 # ---------------------------------------------------------------------------
 # 4. Receiver - Go-Back-N
 # ---------------------------------------------------------------------------
-def build_receiver_gbn(out_dir):
+def build_receiver_gbn(out_dir, formats=("pdf",)):
     fig, ax = setup_canvas(118, 46, (11.8, 4.6), "Receiver FSM — Go-Back-N (In-Order Accept Only)")
 
     draw_init_dot(ax, 3.3, 16.5)
@@ -393,13 +393,13 @@ def build_receiver_gbn(out_dir):
         title="LINGER Self-Loop", arc_dx=2.6, accent="#b45309",
     )
 
-    save_diagram(fig, out_dir, "receiver_gbn")
+    save_diagram(fig, out_dir, "receiver_gbn", formats)
 
 
 # ---------------------------------------------------------------------------
 # 5. Sender - Selective Repeat
 # ---------------------------------------------------------------------------
-def build_sender_sr(out_dir):
+def build_sender_sr(out_dir, formats=("pdf",)):
     fig, ax = setup_canvas(118, 49, (11.8, 4.9), "Sender FSM — Selective Repeat (Per-Packet Timers)")
 
     draw_init_dot(ax, 3.3, 14.8)
@@ -424,13 +424,13 @@ def build_sender_sr(out_dir):
         title="RUNNING Self-Loop Transitions", arc_dx=3.8,
     )
 
-    save_diagram(fig, out_dir, "sender_sr")
+    save_diagram(fig, out_dir, "sender_sr", formats)
 
 
 # ---------------------------------------------------------------------------
 # 6. Receiver - Selective Repeat
 # ---------------------------------------------------------------------------
-def build_receiver_sr(out_dir):
+def build_receiver_sr(out_dir, formats=("pdf",)):
     fig, ax = setup_canvas(118, 50, (11.8, 5.0), "Receiver FSM — Selective Repeat (Out-of-Order Buffering)")
 
     draw_init_dot(ax, 3.3, 16.5)
@@ -462,10 +462,10 @@ def build_receiver_sr(out_dir):
         title="LINGER Self-Loop", arc_dx=2.6, accent="#b45309",
     )
 
-    save_diagram(fig, out_dir, "receiver_sr")
+    save_diagram(fig, out_dir, "receiver_sr", formats)
 
 
-def render_all(out_dir):
+def render_all(out_dir, formats=("pdf",)):
     """Render all 6 FSM diagrams into out_dir."""
     builders = [
         build_sender_sw,
@@ -476,15 +476,17 @@ def render_all(out_dir):
         build_receiver_sr,
     ]
     for fn in builders:
-        fn(out_dir)
+        fn(out_dir, formats=formats)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Render clean FSM diagrams via matplotlib")
     parser.add_argument("--out", default="report/figures/fsm", help="Output directory")
+    parser.add_argument("--all-formats", action="store_true", help="Also write PNG and SVG alongside PDF")
     args = parser.parse_args()
-    render_all(args.out)
-    print(f"Rendered 6 FSM diagrams (PNG, PDF, SVG) into {args.out}")
+    formats = ("png", "pdf", "svg") if args.all_formats else ("pdf",)
+    render_all(args.out, formats=formats)
+    print(f"Rendered 6 FSM diagrams ({', '.join(formats)}) into {args.out}")
 
 
 if __name__ == "__main__":

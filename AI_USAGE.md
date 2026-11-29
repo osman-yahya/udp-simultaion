@@ -25,8 +25,8 @@ fixed by the team in a written specification before implementation. Claude Code 
 Tool: **Google Antigravity (Gemini)**, used by the teammate owning experiments analysis and the report to:
 
 * implement the theoretical model verification script (`analysis/theory.py`);
-* build the `matplotlib` plotting & FSM diagram pipeline (`analysis/plot_all.py`, `analysis/plot_fsm.py`) generating all experiment figures and clean state-machine diagrams from the logs, CSVs, and FSM definitions;
-* structure and draft the English Technical Report (`report/report.pdf`, Overleaf-ready `report/report.tex`), standalone Protocol Specification (`report/protocol_spec.pdf`, `report/protocol_spec.tex`), and Turkish live demo & submission guide (`docs/DEMO_GUIDE.md`), and update `README.md` / `AI_USAGE.md`.
+* build the `matplotlib` plotting & FSM diagram pipeline (`analysis/plot_all.py`, `analysis/plot_fsm.py`) generating all experiment figures and clean vector state-machine diagrams (`.pdf`) from the logs, CSVs, and FSM definitions;
+* structure and draft the Overleaf-ready LaTeX Technical Report (`report/report.tex`), standalone Protocol Specification (`report/protocol_spec.tex`), and Turkish live demo & submission guide (`docs/DEMO_GUIDE.md`), and update `README.md` / `AI_USAGE.md`.
 
 Every result in the report was produced by running the code and scripts in this repository;
 the team reviewed the code, the derivations and the measurements and is responsible for them.
