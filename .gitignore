@@ -21,3 +21,9 @@ __pycache__/
 
 # duplicate of docs/assignment.pdf
 /BLG337E_Project_1.pdf
+
+# received copies of testfile.bin (SHA-256 preserved in result.txt & summary.json)
+runs/**/received.bin
+
+# local submission archive
+/blg337e_project1_submission.zip

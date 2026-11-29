@@ -236,9 +236,18 @@ def compute(run_dir):
                 if "=" in line and " " not in line.split("=", 1)[0]:
                     k, v = line.rstrip("\n").split("=", 1)
                     params[k] = v
+    result_kv = {}
+    res_path = os.path.join(run_dir, "result.txt")
+    if os.path.exists(res_path):
+        with open(res_path) as f:
+            for line in f:
+                if "=" in line:
+                    k, v = line.rstrip("\n").split("=", 1)
+                    if v and v != "missing":
+                        result_kv[k] = v
     orig = params.get("file") or scfg.get("file")
-    out["sha256_original"] = sha256(orig) if orig else None
-    out["sha256_received"] = sha256(os.path.join(run_dir, "received.bin"))
+    out["sha256_original"] = (sha256(orig) if orig else None) or result_kv.get("sha256_original")
+    out["sha256_received"] = sha256(os.path.join(run_dir, "received.bin")) or result_kv.get("sha256_received")
     out["integrity"] = (out["sha256_original"] is not None
                         and out["sha256_original"] == out["sha256_received"])
     return out

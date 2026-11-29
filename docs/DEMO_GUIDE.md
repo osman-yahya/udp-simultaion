@@ -19,17 +19,17 @@ Ninova'daki **İstenen Dosyalar** bölümünde üç ayrı alan vardır:
 | **Source code and the others** | `*.zip` | `< 10 MB` temiz proje arşivi (`.zip`) | Tüm kaynak kodları, testler, `.tex` raporlar, vektörel figürler, `data/testfile.bin` ve deney log/CSV özetleri (Ninova 50 MB limiti için `runs/**/received.bin` kopyaları hariç) |
 
 ### Temiz `< 50 MB` (`~10 MB`) `.zip` Paketleme Komutları
-Depodaki `runs/` altında her deney koşusu için kopyalanan `received.bin` dosyaları rastgele baytlardan oluştuğu için zip ile sıkışmaz ve tek başına ~44 MB yer tutarak toplam `.zip` boyutunu ~53.7 MB'a çıkarır (Ninova'nın 50 MB sınırını aşar). Tüm kodları, `.tex` raporları ve `.log`/`.csv` ölçüm kanıtlarını koruyup `runs/**/received.bin` dosyalarını dışlayarak ~9.9 MB arşiv alabilirsiniz:
+Her deney koşusunda yeniden üretilen ikili `runs/**/received.bin` kopyaları sıkıştırılamadığı (~46 MB) ve doğrulama hash'leri `result.txt` ile `summary.json` dosyalarında zaten korunduğu için Git deposundan çıkarılmıştır. Bu sayede GitHub üzerinden **"Download ZIP"** ile ya da doğrudan `git ls-files` çıktısını filtrelemeden zipleyerek ~10 MB boyutunda temiz teslim arşivi alabilirsiniz:
 
 ```sh
 # Seçenek A (Linux/macOS/WSL/Git Bash - zip kuruluysa)
 make clean
-git ls-files | grep -vE '^runs/.*/received\.bin$' | zip -9 -@ blg337e_project1_submission.zip
+git ls-files | zip -9 -@ blg337e_project1_submission.zip
 
 # Seçenek B (Her platform - yalnızca Python 3 yeterli)
-python3 -c "import subprocess, zipfile; files = [f for f in subprocess.check_output(['git','ls-files'], text=True).splitlines() if not (f.startswith('runs/') and f.endswith('/received.bin'))]; zf = zipfile.ZipFile('blg337e_project1_submission.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9); [zf.write(f) for f in files]; zf.close(); print(f'Wrote {len(files)} files')"
+python3 -c "import subprocess, zipfile; files = subprocess.check_output(['git','ls-files'], text=True).splitlines(); zf = zipfile.ZipFile('blg337e_project1_submission.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9); [zf.write(f) for f in files]; zf.close(); print(f'Wrote {len(files)} files')"
 ```
-> **İpucu:** `git ls-files` yalnızca repoya commit edilmiş temiz dosyaları paketler; `bin/`, `*.o`, geçici dosyalar veya `.git/` klasörü arşive girmez. Sonrasında demo yapacağınız klasör de aynı `HEAD` commit'inde kalmalıdır.
+> **İpucu:** `git ls-files` yalnızca repoya commit edilmiş temiz dosyaları paketler; `bin/`, `*.o`, geçici dosyalar, `runs/**/received.bin` veya `.git/` klasörü arşive girmez. Sonrasında demo yapacağınız klasör de aynı `HEAD` commit'inde kalmalıdır.
 
 ---
 
