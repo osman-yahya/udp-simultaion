@@ -398,9 +398,11 @@ def build_tex():
 \usepackage{titlesec}
 \usepackage{enumitem}
 \usepackage{xurl}
+\usepackage{needspace}
 \usepackage[hidelinks]{hyperref}
 
 \urlstyle{tt}
+\raggedbottom
 \setstretch{1.25}
 \setlength{\parskip}{8pt plus 2pt minus 1pt}
 \setlength{\parindent}{0pt}
@@ -454,7 +456,7 @@ Every UDP datagram begins with a fixed 10-byte binary header serialized field-by
 \footnotesize\texttt{[ 6..9: crc32 (4B) | 10..: payload (len B) ]}
 \end{center}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\textwidth}{@{}rrll>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -477,7 +479,7 @@ The \texttt{START} frame carries a fixed 14-byte big-endian parameter block imme
 \footnotesize\texttt{[ 10..11: W (2B) | 12..13: max\_payload (2B) ]}
 \end{center}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\textwidth}{@{}rrll>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -515,7 +517,7 @@ Both endpoints store absolute \nolinkurl{uint32_t} packet counters internally an
 \text{fwd}(a, b) = \left(a + M - (b \bmod M)\right) \bmod M.
 \end{equation}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -571,6 +573,7 @@ Adaptive timeout computation follows RFC~6298 ($\alpha = 1/8$, $\beta = 1/4$, $K
 
 \textbf{Karn's Rule, Floor \& Backoff Tuning:} Retransmissions never yield RTT samples (SR checks \texttt{never\_retx[n]}; GBN samples \texttt{n = base + off} only if never retransmitted). Using $\text{rto\_min} = 200\text{ ms}$ (matching Linux \nolinkurl{TCP_RTO_MIN}) avoids masking RTT tracking at our $48.35\text{ ms}$ baseline RTT. Under pure RFC~6298 (\texttt{-{}-backoff-reset 0}), a GBN timeout marks all in-flight packets retransmitted, starving Karn sampling at $10\%$ loss and latching RTO at $60\text{ s}$ ($308.15\text{ s}$ vs.\ $8.95\text{ s}$ completion). Default \texttt{-{}-backoff-reset 1} clears backoff whenever an ACK advances \texttt{base} while keeping Karn RTT sampling unchanged.
 
+\needspace{10\baselineskip}
 \section{Finite State Machine Diagrams}
 Figures 1--3 present the complete sender and receiver state machines for Stop-and-Wait, Go-Back-N, and Selective Repeat. Multi-branch self-loops are organized into numbered callout panels above their corresponding states.
 
@@ -609,10 +612,11 @@ Forward (\texttt{fwd}) and reverse (\texttt{rev}) links operate independently ac
 
 Pending deliveries sit in a min-heap ordered by \nolinkurl{deliver_at}; the event loop wakes \texttt{-{}-spin-us} prior to deadlines ($200\,\mu\text{s}$ Linux, $1\text{ ms}$ macOS with $2\text{ ms}$ sleep slicing) and busy-polls to remove OS timer slack. Randomness uses a counter-based \nolinkurl{splitmix64}$(\text{seed} \oplus (d \ll 56) \oplus i)$ generator drawing all six decisions per arrival $i$, preserving identical impairments under minor timing shifts.
 
+\needspace{14\baselineskip}
 \section{Runtime Configuration \& Scenario Grammar}
 All protocol parameters, timer limits, and channel impairments are configurable at run time without recompiling via CLI flags and scenario files:
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -633,12 +637,13 @@ Scenario files use \texttt{key = value} syntax (\texttt{\#} comments, overridden
 \footnotesize\texttt{     <idx=N|idx=A-B|seq=S [occ=N]> [ms=D]}
 \end{center}
 
+\needspace{12\baselineskip}
 \section{Event Log Format \& Scope Constraints}
 All three binaries write \texttt{\#} metadata headers followed by synchronized \nolinkurl{CLOCK_MONOTONIC} ($\mu\text{s}$) CSV lines:
 \begin{center}
 \texttt{t\_us, prog, event, dir, type, seq, abs, plen, bytes, info}
 \end{center}
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X@{}}
 \toprule

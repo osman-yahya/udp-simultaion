@@ -18,9 +18,11 @@
 \usepackage{enumitem}
 \usepackage{xurl}
 \usepackage{seqsplit}
+\usepackage{needspace}
 \usepackage[hidelinks]{hyperref}
 
 \urlstyle{tt}
+\raggedbottom
 \setstretch{1.25}
 \setlength{\parskip}{8pt plus 2pt minus 1pt}
 \setlength{\parindent}{0pt}
@@ -81,7 +83,7 @@ Timer accuracy is preserved by scheduling deadlines from exact simulated transmi
 \subsection{Binary Packet Format \& Field Justifications}
 All datagrams share a fixed 10-byte binary header serialized field-by-field in network byte order (big-endian) by \nolinkurl{pkt_encode} and \nolinkurl{pkt_decode} in \nolinkurl{src/common/proto.c}. Direct transmission of raw C structs is avoided to eliminate compiler padding and host endianness hazards.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}rr>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -126,6 +128,7 @@ Retransmission timeouts follow RFC~6298 with $\alpha = 1/8$, $\beta = 1/4$, $K =
   \item \textbf{SR single-base backoff:} When a full burst of $W$ SR timers expires near-simultaneously, doubling RTO for every packet would multiply RTO by $2^W$. Doubling RTO solely when the expired packet equals \texttt{base} preserves stable exponential backoff.
 \end{enumerate}
 
+\needspace{10\baselineskip}
 \subsection{Finite State Machine Diagrams}
 Figures~\ref{fig:fsm_sw}--\ref{fig:fsm_sr} depict the complete sender and receiver state machines for Stop-and-Wait, Go-Back-N, and Selective Repeat, matching the C implementation and event logs verbatim. Multi-branch self-loops are organized into numbered callout panels above each state for readability.
 
@@ -154,9 +157,9 @@ Figures~\ref{fig:fsm_sw}--\ref{fig:fsm_sr} depict the complete sender and receiv
 \end{figure}
 
 \section{Experimental Methodology \& Metric Definitions}
-All five experiments build from the baseline configuration summarized in Table~\ref{tab:baseline}. Because probabilistic runs execute with a single fixed PRNG seed (\texttt{seed = 1}), each run yields one deterministic sample path; accordingly, our theoretical comparisons evaluate both asymptotic analytical expectations and realised-count benchmarks derived directly from \nolinkurl{emulator.log}. All three processes write microsecond-resolution CSV records synchronized against the host \nolinkurl{CLOCK_MONOTONIC} clock, and \nolinkurl{analysis/metrics.py} computes every reported figure strictly from those logs:
+All five experiments build from the baseline configuration summarized in Table~\ref{tab:baseline}. Because probabilistic runs execute with a single fixed PRNG seed (\texttt{seed = 1}), each run yields one deterministic sample path; accordingly, our theoretical comparisons evaluate both asymptotic analytical expectations and realised-count benchmarks derived directly from \nolinkurl{emulator.log}.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -173,6 +176,8 @@ Impairments \& PRNG seed & $0\%$ impairments / \texttt{seed = 1} & Loss, corrupt
 \caption{Baseline configuration shared across Experiments 1--5.}
 \label{tab:baseline}
 \end{table}
+
+All three processes write microsecond-resolution CSV records synchronized against the host \nolinkurl{CLOCK_MONOTONIC} clock, and \nolinkurl{analysis/metrics.py} computes every reported metric strictly from those logs:
 
 \begin{itemize}
   \item \textbf{Completion time ($T$):} $t(\text{first sender ACK\_RECV with base == total}) - t(\text{first sender SEND})$, strictly measuring data-transfer duration while excluding handshake overhead.
@@ -210,6 +215,7 @@ Furthermore, by Little's Law ($\bar{L} = \lambda \cdot \bar{W}$), once $W \ge W^
 \text{RTT}_{\text{theo}}(W) \approx \max\!\left(\text{RTT}_0,\; W \cdot T_{\text{DATA}}\right).
 \end{equation}
 
+\needspace{10\baselineskip}
 \subsection{Raw Data \& Theory Comparison}
 \begin{table}[H]
 \centering\small\setlength{\tabcolsep}{4pt}
@@ -273,6 +279,7 @@ For Stop-and-Wait ($W=1$), every loss forces exactly one idle wait of $\text{RTO
 T_{\text{SW}} \approx N\,\text{RTT}_0 + \sum_{i \in \text{timeouts}} \text{RTO}_i. \label{eq:t_sw}
 \end{equation}
 
+\needspace{10\baselineskip}
 \subsection{Raw Data \& Pure RFC 6298 Comparison}
 \begin{table}[H]
 \centering\small\setlength{\tabcolsep}{4pt}
@@ -340,6 +347,7 @@ U_{\text{theo}}(W, d) \approx \begin{cases}
 \end{equation}
 For SW ($W=1$), utilization decays inversely with propagation delay ($U \propto 1/\text{RTT}_0(d)$), whereas SR sustains $>84\%$ utilization whenever $W \ge W^*(d)$.
 
+\needspace{10\baselineskip}
 \subsection{Raw Data \& Theory Comparison}
 \begin{table}[H]
 \centering\small\setlength{\tabcolsep}{4pt}
@@ -385,6 +393,7 @@ As shown in Table~\ref{tab:exp3} and Figure~\ref{fig:exp3_util}, SW link utiliza
 \subsection{Parameters \& Methodology}
 Experiment~4 isolates four distinct non-drop impairments, each applied individually at probability $p = 0.05$ on the baseline network ($R = 1\text{ Mbit/s}$, $d = 20\text{ ms}$, $k = 7$, $W = 16$ for GBN/SR, \texttt{seed = 1}) across SW, GBN, and SR (12 primary runs plus pure RFC~6298 counterparts). Corruption, duplication, and reordering apply symmetrically to both \texttt{fwd} and \texttt{rev} directions, whereas ACK loss drops reverse \texttt{ACK} frames only. Integrity of every delivered file is verified by SHA-256 comparison against \nolinkurl{data/testfile.bin}.
 
+\needspace{10\baselineskip}
 \subsection{Raw Data \& Integrity Verification}
 All 12 primary runs delivered files bit-for-bit identical to the 262,144-byte source (SHA-256: \texttt{b2c14135bd8c\dots}; Table~\ref{tab:exp4} and Figure~\ref{fig:exp4}):
 \begin{table}[H]
@@ -503,10 +512,11 @@ Joining \nolinkurl{sender.log} and \nolinkurl{receiver.log} reveals the exact pa
   \item \textbf{Idle-timeout boundary (\nolinkurl{gbn_k4_w1}):} Dropping 16 consecutive ACKs with $W=1$ forces 16 consecutive timeouts on packet 100, exponentially backing off RTO up to $\text{rto\_max} = 60\text{ s}$. With \nolinkurl{idle_timeout} $= 150\text{ s}$, the transfer survives all 16 drops and completes intact in $534.86\text{ s}$, whereas the $60\text{ s}$ idle timeout in \nolinkurl{alt_pure_rfc6298} aborts prematurely at packet 101.
 \end{itemize}
 
+\needspace{12\baselineskip}
 \section{Conclusion \& Comparative Summary}
 Experimental evaluation across 176 deterministic runs demonstrates that protocol performance depends strongly on matching ARQ recovery semantics and window sizing to link characteristics:
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -531,8 +541,9 @@ Overall, Selective Repeat achieves the highest resilience under data loss, bit c
   \item \textbf{Large-window startup timeouts \& permissive $W$:} Setting $W \gg W^*$ at small $d$ causes initial queue ramp-up to outpace $\text{rto\_min} = 200\text{ ms}$, triggering spurious startup timeouts in SR; $W > W_{\text{limit}}$ is permitted with a warning specifically to allow Experiment~5 aliasing studies.
 \end{itemize}
 
+\needspace{14\baselineskip}
 \section{Division of Work}
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}l>{\raggedright\arraybackslash}X@{}}
 \toprule
